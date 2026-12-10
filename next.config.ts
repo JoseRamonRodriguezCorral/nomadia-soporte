@@ -1,9 +1,8 @@
 import type { NextConfig } from "next";
 
+// cacheComponents desactivado a propósito: es una herramienta interna donde
+// todas las páginas dependen del usuario autenticado (cookies) y de datos vivos.
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
