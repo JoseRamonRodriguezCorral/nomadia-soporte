@@ -6,7 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint"
+    "lint": "eslint",
+    "seed:users": "node --env-file=.env.local scripts/seed-users.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
