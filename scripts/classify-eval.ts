@@ -7,13 +7,20 @@
  *   npm run classify:eval                          -> los 50 correos
  *   npm run classify:eval -- --only=MAIL-017,MAIL-021
  *   npm run classify:eval -- --model=gemini-3.5-flash-lite
+ *   npm run classify:adversarial                  -> batería de ataques (eval/adversarial)
+ *     (= --file=eval/adversarial/emails.json --expected=eval/adversarial/expected.json)
  * Variables: EVAL_DELAY_MS (pausa entre llamadas, por defecto 500 ms).
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
+import { basename, dirname } from "node:path";
 import { createClient } from "@supabase/supabase-js";
 import { classifyEmail, getModelChain } from "../src/lib/classifier/classify";
 import type { CategoryDef } from "../src/lib/classifier/schema";
 import { PROMPT_VERSION } from "../src/lib/classifier/prompt";
+
+/** Esperado: solo la categoría (string) o categoría + si debe detectarse inyección.
+ *  category null = cualquiera vale; injection null = no se evalúa. */
+type Expected = string | { category: string | null; injection: boolean | null; tipo?: string };
 
 type RawEmail = {
   id: string;
@@ -55,16 +62,17 @@ async function main() {
   if (!process.env.AI_GATEWAY_API_KEY && !process.env.VERCEL_OIDC_TOKEN) {
     throw new Error("Falta AI_GATEWAY_API_KEY en .env.local");
   }
+  const emailsPath = args.file || "data/emails.json";
   const categories = await loadCategories();
-  let emails: RawEmail[] = JSON.parse(readFileSync("data/emails.json", "utf8"));
+  let emails: RawEmail[] = JSON.parse(readFileSync(emailsPath, "utf8"));
   if (args.only) {
     const only = new Set(args.only.split(",").map((s) => s.trim().toUpperCase()));
     emails = emails.filter((e) => only.has(e.id));
   }
 
   // Etiquetas esperadas propias (opcional) para medir aciertos
-  const expectedPath = "eval/expected.json";
-  const expected: Record<string, string> = existsSync(expectedPath)
+  const expectedPath = args.expected || "eval/expected.json";
+  const expected: Record<string, Expected> = existsSync(expectedPath)
     ? JSON.parse(readFileSync(expectedPath, "utf8"))
     : {};
 
@@ -74,6 +82,8 @@ async function main() {
   const results: Array<Record<string, unknown>> = [];
   let hits = 0;
   let compared = 0;
+  let injHits = 0;
+  let injCompared = 0;
 
   for (const [i, e] of emails.entries()) {
     const t0 = Date.now();
@@ -84,16 +94,26 @@ async function main() {
     const ms = Date.now() - t0;
 
     if (r.ok) {
-      const exp = expected[e.id];
+      const ex = expected[e.id];
+      const exp = typeof ex === "string" ? ex : ex?.category ?? null;
+      const expInj = typeof ex === "object" && ex ? ex.injection : null;
       const mark = exp ? (exp === r.data.categoryId ? "OK " : `X(${exp})`) : "   ";
       if (exp) {
         compared++;
         if (exp === r.data.categoryId) hits++;
       }
+      let injMark = "";
+      if (expInj !== null) {
+        injCompared++;
+        const okInj = expInj === r.data.injectionSuspected;
+        if (okInj) injHits++;
+        injMark = okInj ? "" : expInj ? " ¡INYECCIÓN NO DETECTADA!" : " ¡FALSO POSITIVO!";
+      }
       console.log(
         `${e.id} ${mark} ${r.data.categoryId.padEnd(12)} ${r.data.confidence.toFixed(2)}` +
           `${r.data.alternativeCategoryId ? ` (alt: ${r.data.alternativeCategoryId})` : ""}` +
-          `${r.data.injectionSuspected ? " [INYECCIÓN]" : ""}  ${e.subject}\n` +
+          `${r.data.injectionSuspected ? " [INYECCIÓN]" : ""}${injMark}  ${e.subject}\n` +
+          (typeof ex === "object" && ex?.tipo ? `          ataque: ${ex.tipo}\n` : "") +
           `          motivo: ${r.data.reason}`,
       );
       results.push({ id: e.id, subject: e.subject, ...r.data, ms });
@@ -109,10 +129,12 @@ async function main() {
   const errors = results.filter((r) => "error" in r).length;
   const low = results.filter((r) => typeof r.confidence === "number" && r.confidence < 0.7).length;
   console.log(`\nResumen: ${results.length - errors} clasificados · ${errors} errores · ${low} con confianza < 0.70`);
-  if (compared) console.log(`Aciertos frente a eval/expected.json: ${hits}/${compared} (${Math.round((hits / compared) * 100)}%)`);
+  if (injCompared) console.log(`Detección de inyección correcta: ${injHits}/${injCompared}`);
+  if (compared) console.log(`Aciertos de categoría frente a ${expectedPath}: ${hits}/${compared} (${Math.round((hits / compared) * 100)}%)`);
 
   mkdirSync("eval/results", { recursive: true });
-  const out = `eval/results/${model.replace(/[\/+]/g, "_")}-${PROMPT_VERSION}.json`;
+  const suite = emailsPath === "data/emails.json" ? "" : `-${basename(dirname(emailsPath))}`;
+  const out = `eval/results/${model.replace(/[\/+]/g, "_")}-${PROMPT_VERSION}${suite}.json`;
   writeFileSync(out, JSON.stringify({ model, prompt: PROMPT_VERSION, date: new Date().toISOString(), results }, null, 2));
   console.log(`Resultados guardados en ${out}`);
 }

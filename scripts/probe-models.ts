@@ -2,11 +2,18 @@
  * Comprueba qué modelos del Vercel AI Gateway puede usar esta cuenta
  * (útil con el crédito gratuito, que solo cubre algunos modelos).
  * Uso: npm run probe:models
+ *      npm run probe:models -- openai/gpt-6.1-terra openai/gpt-6-luna   (solo esos)
  */
 import { generateText, Output, APICallError, RetryError } from "ai";
 import { z } from "zod";
 
 const CANDIDATES = [
+  // Sustitutos de gpt-5-mini (OpenAI lo retira el 11-dic-2026)
+  "openai/gpt-6.1-terra",
+  "openai/gpt-6.1-terra-fast",
+  "openai/gpt-6-luna",
+  "openai/gpt-5.6-terra",
+  "openai/gpt-5.6-luna",
   "openai/gpt-5.4-nano",
   "openai/gpt-5-nano",
   "openai/gpt-5-mini",
@@ -52,7 +59,8 @@ async function probe(model: string): Promise<string> {
 
 async function main() {
   if (!process.env.AI_GATEWAY_API_KEY) throw new Error("Falta AI_GATEWAY_API_KEY en .env.local");
-  for (const m of CANDIDATES) {
+  const cli = process.argv.slice(2).filter((a) => !a.startsWith("--"));
+  for (const m of cli.length ? cli : CANDIDATES) {
     console.log(`${m.padEnd(32)} ${await probe(m)}`);
   }
 }

@@ -39,7 +39,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const toReview = tickets.filter(needsReview).length;
   const classified = tickets.filter((t) => t.classification_status === "classified");
   const corrected = classified.filter((t) => t.ai_category_id && t.category_id !== t.ai_category_id).length;
-  const accuracy = classified.length ? Math.round(((classified.length - corrected) / classified.length) * 100) : null;
+  const withAlternative = tickets.filter((t) => t.classification_status === "classified" && t.ai_alternative_category_id).length;
 
   // ----- Lista filtrada -----
   const filtered = tickets.filter((t) =>
@@ -49,6 +49,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     (!f.flag ||
       (f.flag === "review" && needsReview(t)) ||
       (f.flag === "unclassified" && t.classification_status !== "classified") ||
+      (f.flag === "alternative" && t.classification_status === "classified" && !!t.ai_alternative_category_id) ||
       (f.flag === "corrected" && !!t.ai_category_id && t.category_id !== t.ai_category_id)),
   );
 
@@ -65,16 +66,17 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         </div>
 
         {/* Resumen */}
-        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-7">
+        <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
           {TICKET_STATUSES.map((s) => (
             <Stat key={s} label={STATUS_LABELS[s]} value={byStatus[s]} href={`/admin?status=${s}`} />
           ))}
           <Stat label="Sin clasificar" value={unclassified} href="/admin?flag=unclassified" tone={unclassified ? "red" : undefined} />
           <Stat label="A revisar" value={toReview} href="/admin?flag=review" tone={toReview ? "orange" : undefined} />
+          <Stat label="Con alternativa" value={withAlternative} hint="dudosos entre dos categorías" href="/admin?flag=alternative" />
           <Stat
-            label="Aciertos del modelo"
-            value={accuracy == null ? "—" : `${accuracy}%`}
-            hint={`${corrected} corregidos de ${classified.length}`}
+            label="Corregidos por el admin"
+            value={corrected}
+            hint={`de ${classified.length} clasificados por la IA`}
             href="/admin?flag=corrected"
           />
         </section>
@@ -111,7 +113,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           <Select name="category" label="Categoría" value={f.category} options={categories.map((c) => [c.id, c.name])} />
           <Select name="assignee" label="Responsable" value={f.assignee} options={owners.map((o) => [o.id, o.full_name])} />
           <Select name="flag" label="Marcas" value={f.flag}
-            options={[["review", "A revisar"], ["unclassified", "Sin clasificar"], ["corrected", "Corregidos por admin"]]} />
+            options={[["review", "A revisar"], ["alternative", "Con alternativa (dudosos)"], ["unclassified", "Sin clasificar"], ["corrected", "Corregidos por admin"]]} />
           <button className="rounded-lg bg-zinc-900 px-4 py-1.5 font-medium text-white">Filtrar</button>
           <Link href="/admin" className="px-2 py-1.5 text-zinc-500 hover:text-zinc-900">Limpiar</Link>
           <span className="ml-auto text-zinc-500">{filtered.length} de {tickets.length} tickets</span>
@@ -144,6 +146,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                     {catName(t.category_id)}
                     {t.ai_category_id && t.category_id !== t.ai_category_id && (
                       <div className="text-xs text-sky-700">IA: {catName(t.ai_category_id)}</div>
+                    )}
+                    {t.ai_alternative_category_id && t.category_id === t.ai_category_id && (
+                      <div className="text-xs text-zinc-400">alt.: {catName(t.ai_alternative_category_id)}</div>
                     )}
                   </td>
                   <td className="px-4 py-2">{ownerName(t.assignee_id)}</td>

@@ -15,12 +15,12 @@ export const DEFAULT_FALLBACK_MODEL = "alibaba/qwen3.7-flash";
 export const AMBIGUOUS_CONFIDENCE_CAP = 0.8;
 
 /**
- * Los modelos de razonamiento (OpenAI gpt-5*, o-series) no admiten `temperature`.
+ * Los modelos de razonamiento (OpenAI gpt-5 y posteriores, o-series) no admiten `temperature`.
  * A esos les pedimos esfuerzo de razonamiento bajo: clasificar en 4 categorías
  * no necesita más, y así la respuesta es más rápida y barata.
  */
 export function isReasoningModel(modelId: string): boolean {
-  return /^openai\/(gpt-5|o\d)/.test(modelId);
+  return /^openai\/(gpt-([5-9]|\d{2})|o\d)/.test(modelId);
 }
 
 export function getModelId(): string {
