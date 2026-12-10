@@ -7,10 +7,11 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "seed:users": "node --env-file=.env.local scripts/seed-users.mts"
+    "seed:users": "tsx --env-file=.env.local scripts/seed-users.mts",
+    "classify:eval": "tsx --env-file=.env.local scripts/classify-eval.ts",
+    "probe:models": "tsx --env-file=.env.local scripts/probe-models.ts"
   },
   "dependencies": {
-    "@ai-sdk/google": "^4.0.137",
     "@dnd-kit/core": "^6.3.1",
     "@dnd-kit/sortable": "^10.0.0",
     "@supabase/ssr": "^0.12.7",
@@ -29,6 +30,7 @@
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
+    "tsx": "^4.23.15",
     "typescript": "^5"
   }
 }
