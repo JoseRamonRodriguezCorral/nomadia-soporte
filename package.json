@@ -11,7 +11,10 @@
     "classify:eval": "tsx --env-file=.env.local scripts/classify-eval.ts",
     "probe:models": "tsx --env-file=.env.local scripts/probe-models.ts",
     "import:emails": "tsx --env-file=.env.local scripts/import-emails.ts",
-    "classify:adversarial": "tsx --env-file=.env.local scripts/classify-eval.ts --file=eval/adversarial/emails.json --expected=eval/adversarial/expected.json"
+    "classify:adversarial": "tsx --env-file=.env.local scripts/classify-eval.ts --file=eval/adversarial/emails.json --expected=eval/adversarial/expected.json",
+    "backfill:summaries": "tsx --env-file=.env.local scripts/backfill-summaries.ts",
+    "test": "vitest run",
+    "test:db": "node --env-file=.env.local node_modules/vitest/vitest.mjs run --config vitest.db.config.mts"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.3.1",
@@ -26,13 +29,14 @@
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
-    "@types/node": "^20",
+    "@types/node": "^24.19.5",
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "eslint": "^10",
     "eslint-config-next": "16.5.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^5.1.2"
   }
 }
