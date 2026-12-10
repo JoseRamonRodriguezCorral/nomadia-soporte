@@ -3,17 +3,32 @@
 import Link from "next/link";
 import { useActionState, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { createTicketAction, importEmailsAction, retryAllFailed, type CreateTicketState } from "@/app/actions/tickets";
+import {
+  continueClassification,
+  createTicketAction,
+  importEmailsAction,
+  retryAllFailed,
+  type CreateTicketState,
+} from "@/app/actions/tickets";
 
-export function AdminActions({ hasFailed }: { hasFailed: boolean }) {
+type Result = { ok: true; message?: string; remaining?: number } | { ok: false; error: string };
+
+export function AdminActions({ hasFailed, hasPending }: { hasFailed: boolean; hasPending: boolean }) {
   const [pending, start] = useTransition();
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const router = useRouter();
 
-  function run(fn: () => Promise<{ ok: true; message?: string } | { ok: false; error: string }>) {
+  // Ejecuta la acción y, mientras queden tickets en cola (límite de peticiones o
+  // tiempo máximo de la función), sigue llamando hasta terminar.
+  function run(fn: () => Promise<Result>) {
     setMsg(null);
     start(async () => {
-      const r = await fn();
+      let r = await fn();
+      for (let round = 0; r.ok && r.remaining && round < 30; round++) {
+        setMsg({ ok: true, text: `${r.message ?? ""} — continuando…` });
+        router.refresh();
+        r = await continueClassification();
+      }
       setMsg(r.ok ? { ok: true, text: r.message ?? "Hecho" } : { ok: false, text: r.error });
       router.refresh();
     });
@@ -22,6 +37,12 @@ export function AdminActions({ hasFailed }: { hasFailed: boolean }) {
   return (
     <div className="flex flex-col items-end gap-2">
       <div className="flex gap-2 text-sm">
+        {hasPending && (
+          <button disabled={pending} onClick={() => run(continueClassification)}
+            className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60">
+            Continuar clasificación
+          </button>
+        )}
         {hasFailed && (
           <button disabled={pending} onClick={() => run(retryAllFailed)}
             className="rounded-lg border border-zinc-300 bg-white px-3 py-1.5 hover:bg-zinc-50 disabled:opacity-60">
@@ -30,7 +51,7 @@ export function AdminActions({ hasFailed }: { hasFailed: boolean }) {
         )}
         <button disabled={pending} onClick={() => run(importEmailsAction)}
           className="rounded-lg bg-teal-700 px-3 py-1.5 font-medium text-white hover:bg-teal-800 disabled:opacity-60">
-          {pending ? "Procesando… (puede tardar ~1 min)" : "Importar correos"}
+          {pending ? "Procesando…" : "Importar correos"}
         </button>
       </div>
       {msg && <p className={`text-sm ${msg.ok ? "text-emerald-700" : "text-red-600"}`}>{msg.text}</p>}

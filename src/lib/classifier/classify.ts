@@ -1,5 +1,12 @@
 import { generateText, NoObjectGeneratedError, Output, APICallError, RetryError } from "ai";
-import { buildClassificationSchema, type CategoryDef, type ClassifyResult, type EmailInput } from "./schema";
+import {
+  buildClassificationSchema,
+  type CategoryDef,
+  type Classification,
+  type ClassificationOutput,
+  type ClassifyResult,
+  type EmailInput,
+} from "./schema";
 import { buildInstructions, buildUserPrompt } from "./prompt";
 
 /**
@@ -27,10 +34,44 @@ export function getModelId(): string {
   return process.env.LLM_MODEL?.trim() || DEFAULT_MODEL;
 }
 
+/** Principal + respaldo(s). LLM_FALLBACK_MODEL admite varios separados por comas. */
 export function getModelChain(): string[] {
   const primary = getModelId();
-  const fallback = process.env.LLM_FALLBACK_MODEL?.trim() ?? DEFAULT_FALLBACK_MODEL;
-  return fallback && fallback !== primary ? [primary, fallback] : [primary];
+  const raw = process.env.LLM_FALLBACK_MODEL ?? DEFAULT_FALLBACK_MODEL;
+  const fallbacks = raw.split(",").map((m) => m.trim()).filter((m) => m && m !== primary);
+  return [primary, ...new Set(fallbacks)];
+}
+
+/**
+ * Modelos en "enfriamiento" por límite de peticiones (429): mientras dure, no se les
+ * manda nada (no se malgastan peticiones) y se va directo al siguiente de la cadena.
+ * Vive en memoria del proceso: sirve dentro de una importación, que es donde importa.
+ */
+const cooldownUntil = new Map<string, number>();
+
+/**
+ * Tope del enfriamiento. El proveedor suele pedir ~60 s, pero su límite es una ventana
+ * deslizante y a menudo vuelve a admitir peticiones antes: con un tope corto "tanteamos"
+ * cada pocos segundos. Si aún está saturado, cuesta un 429 rápido (sin tokens) y otra espera.
+ */
+export const MAX_COOLDOWN_MS = 15_000;
+
+export function resetRateLimitState() {
+  cooldownUntil.clear();
+}
+
+/** Si el error es un límite de peticiones, cuánto esperar (ms); si no, null. */
+export function rateLimitRetryAfterMs(error: unknown): number | null {
+  if (RetryError.isInstance(error)) return rateLimitRetryAfterMs(error.lastError);
+  if (!APICallError.isInstance(error) || error.statusCode !== 429) return null;
+
+  const header = error.responseHeaders?.["retry-after"];
+  let seconds = header !== undefined ? Number(header) : NaN;
+  if (!Number.isFinite(seconds)) {
+    const m = /retry after (\d+)\s*s/i.exec(error.message);
+    seconds = m ? Number(m[1]) : 30;
+  }
+  return Math.min(Math.max(seconds, 1), 65) * 1000;
 }
 
 /**
@@ -51,8 +92,14 @@ export async function classifyEmail(
   const prompt = buildUserPrompt(email);
 
   const errors: string[] = [];
+  const chain = getModelChain();
+  const available = chain.filter((m) => (cooldownUntil.get(m) ?? 0) <= Date.now());
+  if (available.length === 0) {
+    return { ok: false, error: "Límite de peticiones en todos los modelos", retryAfterMs: msUntilFirstModelFree(chain) };
+  }
+  let rateLimited = 0;
 
-  for (const modelId of getModelChain()) {
+  for (const modelId of available) {
     try {
       const { output } = await generateText({
         model: modelId, // "proveedor/modelo" => Vercel AI Gateway
@@ -62,7 +109,7 @@ export async function classifyEmail(
         ...(isReasoningModel(modelId)
           ? { providerOptions: { openai: { reasoningEffort: "low" } } }
           : { temperature: 0 }),
-        maxRetries: 2, // errores transitorios (429 por minuto, 5xx) con backoff
+        maxRetries: 1, // un reintento rápido para fallos de red/5xx; los 429 los gestiona la cola
       });
 
       // Doble validación: no entra en la BD nada que no haya pasado por Zod.
@@ -72,38 +119,52 @@ export async function classifyEmail(
         continue;
       }
 
-      const d = parsed.data;
-      const alternative =
-        d.alternative_category !== "none" && d.alternative_category !== d.category
-          ? d.alternative_category
-          : null;
-
-      // Calibración: los LLM tienden a la sobreconfianza (casi todo 0.95).
-      // Si el propio modelo reconoce otra categoría plausible, acotamos la confianza
-      // para que el caso aparezca como "revisar" en la vista de administración.
-      let confidence = Math.round(d.confidence * 100) / 100;
-      if (alternative && confidence > AMBIGUOUS_CONFIDENCE_CAP) {
-        confidence = AMBIGUOUS_CONFIDENCE_CAP;
-      }
-
-      return {
-        ok: true,
-        data: {
-          categoryId: d.category,
-          confidence,
-          reason: d.reason.trim(),
-          analysis: d.analysis.trim(),
-          alternativeCategoryId: alternative,
-          injectionSuspected: d.injection_suspected,
-          model: modelId,
-        },
-      };
+      return { ok: true, data: normalizeClassification(parsed.data, modelId) };
     } catch (error: unknown) {
+      const retryAfter = rateLimitRetryAfterMs(error);
+      if (retryAfter !== null) {
+        rateLimited++;
+        cooldownUntil.set(modelId, Date.now() + Math.min(retryAfter, MAX_COOLDOWN_MS));
+      }
       errors.push(`${modelId}: ${describeError(error)}`);
     }
   }
 
-  return { ok: false, error: errors.join(" | ") };
+  // Si TODOS los intentos fueron límite de peticiones, es una espera, no un fallo.
+  return rateLimited === available.length
+    ? { ok: false, error: errors.join(" | "), retryAfterMs: msUntilFirstModelFree(chain) }
+    : { ok: false, error: errors.join(" | ") };
+}
+
+function msUntilFirstModelFree(chain: string[]): number {
+  const now = Date.now();
+  return Math.max(1000, Math.min(...chain.map((m) => (cooldownUntil.get(m) ?? now) - now)));
+}
+
+/**
+ * Convierte la salida validada del modelo en lo que guardamos. Función pura (testeada).
+ * Calibración: los LLM tienden a la sobreconfianza (casi todo 0.95). Si el propio
+ * modelo reconoce otra categoría plausible, la confianza no puede pasar del tope.
+ */
+export function normalizeClassification(d: ClassificationOutput, modelId: string): Classification {
+  const alternative =
+    d.alternative_category !== "none" && d.alternative_category !== d.category ? d.alternative_category : null;
+
+  let confidence = Math.round(d.confidence * 100) / 100;
+  if (alternative && confidence > AMBIGUOUS_CONFIDENCE_CAP) {
+    confidence = AMBIGUOUS_CONFIDENCE_CAP;
+  }
+
+  return {
+    categoryId: d.category,
+    confidence,
+    reason: d.reason.trim(),
+    summary: d.summary.trim().replace(/\s+/g, " "),
+    analysis: d.analysis.trim(),
+    alternativeCategoryId: alternative,
+    injectionSuspected: d.injection_suspected,
+    model: modelId,
+  };
 }
 
 function describeError(error: unknown): string {

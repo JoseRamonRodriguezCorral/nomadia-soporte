@@ -41,6 +41,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
               {t.external_id ?? "Alta manual"} · recibido {formatDate(t.received_at)}
             </p>
             <h1 className="mt-1 text-2xl font-semibold">{t.subject}</h1>
+            {t.ai_summary && <p className="mt-1 text-sm text-zinc-600">{t.ai_summary}</p>}
           </div>
           <div className="flex items-center gap-2">
             <ClassificationBadge ticket={t} />
@@ -126,7 +127,7 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
               <ol className="mt-3 space-y-2 text-sm">
                 {((events ?? []) as TicketEvent[]).map((e) => (
                   <li key={e.id} className="flex flex-col">
-                    <span>{describeEvent(e, catName)}</span>
+                    <span>{describeEvent(e, catName, personName)}</span>
                     <span className="text-xs text-zinc-400">{personName(e.actor_id)} · {formatDate(e.created_at)}</span>
                   </li>
                 ))}
@@ -139,12 +140,17 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
   );
 }
 
-function describeEvent(e: TicketEvent, catName: (id: string | null) => string): string {
+function describeEvent(
+  e: TicketEvent,
+  catName: (id: string | null) => string,
+  personName: (id: string | null) => string,
+): string {
   switch (e.event_type) {
     case "created": return e.to_value === "manual" ? "Ticket creado manualmente" : "Correo importado";
     case "classified": return `Clasificado como ${catName(e.to_value)}`;
     case "classification_failed": return "Fallo al clasificar";
     case "category_changed": return `Categoría: ${catName(e.from_value)} → ${catName(e.to_value)}`;
+    case "assignee_changed": return `Responsable de la categoría: ${personName(e.from_value)} → ${personName(e.to_value)}`;
     case "status_changed":
       return `Estado: ${STATUS_LABELS[e.from_value as TicketStatus] ?? e.from_value} → ${STATUS_LABELS[e.to_value as TicketStatus] ?? e.to_value}`;
   }

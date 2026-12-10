@@ -31,7 +31,7 @@ export function ClassificationBadge({ ticket }: { ticket: Pick<Ticket, "classifi
   if (ticket.classification_status === "failed")
     return <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-200">Sin clasificar</span>;
   if (ticket.classification_status === "pending")
-    return <span className="inline-flex rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200">Pendiente</span>;
+    return <span className="inline-flex rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-medium text-zinc-600 ring-1 ring-zinc-200">En cola</span>;
   return null;
 }
 

@@ -5,9 +5,23 @@ import { z } from "zod";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import { TICKET_STATUSES, type TicketStatus } from "@/lib/types";
-import { classifyPending, classifyTicket, createManualTicket, importEmails } from "@/lib/tickets/service";
+import {
+  CLASSIFY_BUDGET_MS,
+  classifyPending,
+  classifyTicket,
+  createManualTicket,
+  importEmails,
+  type ClassifyRunResult,
+} from "@/lib/tickets/service";
 
-type ActionResult = { ok: true; message?: string } | { ok: false; error: string };
+type ActionResult = { ok: true; message?: string; remaining?: number } | { ok: false; error: string };
+
+function progressMessage(r: ClassifyRunResult, prefix = ""): string {
+  const parts = [`${prefix}Clasificados ${r.classified}`];
+  if (r.remaining) parts.push(`quedan ${r.remaining} en cola (límite de peticiones, se continúa solo)`);
+  if (r.failed) parts.push(`${r.failed} sin clasificar tras varios intentos`);
+  return parts.join(" · ");
+}
 
 function refresh(ticketId?: string) {
   revalidatePath("/board");
@@ -47,28 +61,61 @@ export async function changeCategory(ticketId: string, categoryId: string): Prom
   return { ok: true, message: "Categoría actualizada" };
 }
 
+/**
+ * Cambio de responsable de una categoría (opcional del enunciado). Con la sesión del admin:
+ * RLS y el grant de columna solo le permiten tocar owner_id. La BD valida que el nuevo
+ * responsable tenga rol "owner" y reasigna todos los tickets de la categoría (trigger).
+ */
+export async function changeCategoryOwner(categoryId: string, ownerId: string): Promise<ActionResult> {
+  await requireAdmin();
+  const supabase = await createClient();
+  const { data, error } = await supabase
+    .from("categories")
+    .update({ owner_id: ownerId })
+    .eq("id", categoryId)
+    .select("id");
+  if (error) return { ok: false, error: error.message };
+  if (!data?.length) return { ok: false, error: "Categoría no encontrada" };
+  refresh();
+  return { ok: true, message: "Responsable actualizado y tickets reasignados" };
+}
+
 export async function retryClassification(ticketId: string): Promise<ActionResult> {
   await requireAdmin();
   const r = await classifyTicket(ticketId);
   refresh(ticketId);
-  return r.ok ? { ok: true, message: "Ticket clasificado" } : { ok: false, error: r.error ?? "Error al clasificar" };
+  if (r.ok) return { ok: true, message: "Ticket clasificado" };
+  return r.queued ? { ok: true, message: "En cola por límite de peticiones", remaining: 1 } : { ok: false, error: r.error ?? "Error al clasificar" };
 }
 
 export async function retryAllFailed(): Promise<ActionResult> {
   await requireAdmin();
-  const r = await classifyPending();
+  const r = await classifyPending({ includeFailed: true, budgetMs: CLASSIFY_BUDGET_MS });
   refresh();
-  return { ok: true, message: `Reintentados ${r.total}: ${r.classified} clasificados, ${r.failed} siguen sin clasificar` };
+  return { ok: true, message: progressMessage(r), remaining: r.remaining };
+}
+
+/**
+ * Continúa la clasificación de los pendientes. La vista de admin la llama en bucle
+ * mientras queden tickets en cola, así una importación grande nunca depende de que
+ * todo quepa en una sola ejecución de la función (máx. 300 s en Vercel).
+ */
+export async function continueClassification(): Promise<ActionResult> {
+  await requireAdmin();
+  const r = await classifyPending({ budgetMs: CLASSIFY_BUDGET_MS });
+  refresh();
+  return { ok: true, message: progressMessage(r), remaining: r.remaining };
 }
 
 export async function importEmailsAction(): Promise<ActionResult> {
   await requireAdmin();
   try {
-    const r = await importEmails();
+    const r = await importEmails({ budgetMs: CLASSIFY_BUDGET_MS });
     refresh();
     return {
       ok: true,
-      message: `Importados ${r.inserted} nuevos (${r.skipped} ya existían). Clasificados ${r.classified}/${r.total}${r.failed ? `, ${r.failed} sin clasificar` : ""}.`,
+      message: progressMessage(r, `Importados ${r.inserted} nuevos (${r.skipped} ya existían) · `),
+      remaining: r.remaining,
     };
   } catch (e: unknown) {
     return { ok: false, error: e instanceof Error ? e.message : "Error al importar" };
@@ -99,7 +146,9 @@ export async function createTicketAction(_prev: CreateTicketState, formData: For
     refresh(r.id);
     return r.ok
       ? { ok: true, message: "Ticket creado y clasificado", ticketId: r.id }
-      : { ok: true, message: "Ticket creado, pero quedó sin clasificar (puedes reintentarlo)", ticketId: r.id };
+      : r.queued
+        ? { ok: true, message: "Ticket creado; en cola por límite de peticiones (pulsa «Continuar clasificación»)", ticketId: r.id }
+        : { ok: true, message: "Ticket creado, pero quedó sin clasificar (puedes reintentarlo)", ticketId: r.id };
   } catch (e: unknown) {
     return { ok: false, message: e instanceof Error ? e.message : "Error al crear el ticket" };
   }

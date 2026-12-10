@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { AdminActions, NewTicketForm } from "@/components/admin-actions";
+import { CategoryOwners } from "@/components/category-owners";
+import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { ClassificationBadge, ConfidenceBadge, ReviewBadge, StatusBadge, formatDate } from "@/components/badges";
 import { requireAdmin } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
@@ -57,12 +59,16 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     <>
       <AppHeader profile={profile} />
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-6 py-6">
+        <RealtimeRefresh channel="admin-tickets" />
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold">Administración</h1>
             <p className="text-sm text-zinc-500">Todos los tickets, su estado y quién los tiene.</p>
           </div>
-          <AdminActions hasFailed={unclassified > 0} />
+          <AdminActions
+            hasFailed={tickets.some((t) => t.classification_status === "failed")}
+            hasPending={tickets.some((t) => t.classification_status === "pending")}
+          />
         </div>
 
         {/* Resumen */}
@@ -107,6 +113,16 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           </table>
         </section>
 
+        <CategoryOwners
+          rows={categories.map((c) => ({
+            id: c.id,
+            name: c.name,
+            ownerId: c.owner_id,
+            tickets: tickets.filter((t) => t.category_id === c.id).length,
+          }))}
+          owners={owners.map((o) => ({ id: o.id, name: o.full_name }))}
+        />
+
         {/* Filtros (formulario GET: los filtros quedan en la URL) */}
         <form className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm">
           <Select name="status" label="Estado" value={f.status} options={TICKET_STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
@@ -138,6 +154,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 <tr key={t.id} className="border-t border-zinc-100 align-top hover:bg-zinc-50">
                   <td className="px-4 py-2">
                     <Link href={`/tickets/${t.id}`} className="font-medium hover:text-teal-700">{t.subject}</Link>
+                    {t.ai_summary && <div className="text-xs text-zinc-600">{t.ai_summary}</div>}
                     <div className="text-xs text-zinc-400">{t.external_id ?? "Alta manual"}</div>
                   </td>
                   <td className="px-4 py-2 text-zinc-600">{t.from_name ?? t.from_email}</td>

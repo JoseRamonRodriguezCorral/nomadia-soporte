@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { AppHeader } from "@/components/app-header";
 import { KanbanBoard, type KanbanTicket } from "@/components/kanban-board";
+import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
 import type { Profile } from "@/lib/types";
@@ -17,7 +18,7 @@ export default async function BoardPage({
   // Un responsable solo recibe sus tickets (RLS). El admin puede ver el tablero de cualquiera.
   let query = supabase
     .from("tickets")
-    .select("id, subject, from_name, from_email, received_at, status, ai_confidence, ai_injection_suspected, assignee_id")
+    .select("id, subject, from_name, from_email, received_at, status, ai_confidence, ai_injection_suspected, ai_summary, assignee_id")
     .not("assignee_id", "is", null)
     .order("received_at", { ascending: false });
 
@@ -56,6 +57,7 @@ export default async function BoardPage({
             </div>
           )}
         </div>
+        <RealtimeRefresh channel="board-tickets" />
         <KanbanBoard key={ownerFilter || "all"} initialTickets={(tickets ?? []) as KanbanTicket[]} />
       </main>
     </>

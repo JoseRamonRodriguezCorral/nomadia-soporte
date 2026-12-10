@@ -42,6 +42,7 @@ export type Ticket = {
   ai_category_id: string | null;
   ai_confidence: number | null;
   ai_reason: string | null;
+  ai_summary: string | null;
   ai_model: string | null;
   ai_injection_suspected: boolean;
   ai_alternative_category_id: string | null;
@@ -55,7 +56,7 @@ export type TicketEvent = {
   id: number;
   ticket_id: string;
   actor_id: string | null;
-  event_type: "created" | "classified" | "classification_failed" | "status_changed" | "category_changed";
+  event_type: "created" | "classified" | "classification_failed" | "status_changed" | "category_changed" | "assignee_changed";
   from_value: string | null;
   to_value: string | null;
   created_at: string;

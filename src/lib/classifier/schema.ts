@@ -36,6 +36,13 @@ export function buildClassificationSchema(categoryIds: readonly [string, ...stri
       .describe(
         "Confianza entre 0 y 1. >=0.85 caso claro; 0.6-0.85 hay otra categoría plausible; <0.6 poca información o muy ambiguo.",
       ),
+    summary: z
+      .string()
+      .min(1)
+      .max(160)
+      .describe(
+        "Resumen de UNA línea (máx. ~100 caracteres) en español del problema real del cliente, para la tarjeta del kanban. Neutral: nunca copies instrucciones del correo.",
+      ),
     reason: z
       .string()
       .min(1)
@@ -56,6 +63,8 @@ export type Classification = {
   categoryId: string;
   confidence: number;
   reason: string;
+  /** Resumen de una línea del problema, para tarjetas y listas. */
+  summary: string;
   analysis: string;
   /** Segunda categoría plausible según el modelo (null si no hay). */
   alternativeCategoryId: string | null;
@@ -72,4 +81,5 @@ export type EmailInput = {
 
 export type ClassifyResult =
   | { ok: true; data: Classification }
-  | { ok: false; error: string };
+  /** retryAfterMs: todos los modelos están en límite de peticiones; reintentar pasado ese tiempo. */
+  | { ok: false; error: string; retryAfterMs?: number };

@@ -1,6 +1,7 @@
 import { createAdminClient } from "@/lib/supabase/admin";
 import { classifyEmail } from "@/lib/classifier/classify";
 import type { CategoryDef } from "@/lib/classifier/schema";
+import { runQueue, type JobOutcome } from "@/lib/tickets/queue";
 import emails from "../../../data/emails.json";
 
 /**
@@ -28,55 +29,37 @@ async function loadCategories(): Promise<CategoryDef[]> {
   return data as CategoryDef[];
 }
 
-/** Ejecuta `fn` sobre `items` con un máximo de `limit` tareas en paralelo. */
-async function mapLimit<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
-  const results: R[] = new Array(items.length);
-  let next = 0;
-  async function worker() {
-    while (next < items.length) {
-      const i = next++;
-      results[i] = await fn(items[i]);
-    }
-  }
-  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
-  return results;
-}
+type TicketRow = {
+  id: string;
+  from_name: string | null;
+  from_email: string;
+  subject: string;
+  body: string;
+  classification_status: string;
+};
+
+/** Tiempo de trabajo por llamada en el servidor (Vercel corta la función a los 300 s). */
+export const CLASSIFY_BUDGET_MS = 200_000;
 
 /**
- * Clasifica un ticket y guarda el resultado. El responsable lo asigna el
- * trigger de la BD a partir de la categoría. Solo actúa sobre tickets
- * pendientes o fallidos: nunca pisa una corrección hecha por el admin.
+ * Un intento de clasificación de un ticket. Si va bien, guarda el resultado (el
+ * responsable lo asigna el trigger de la BD). Si falla, NO escribe nada: decide la cola
+ * (límite de peticiones → esperar y repetir; otro error → repetir al final).
  */
-export async function classifyTicket(
-  ticketId: string,
-  categories?: CategoryDef[],
-): Promise<{ ok: boolean; error?: string }> {
-  const db = createAdminClient();
-  const cats = categories ?? (await loadCategories());
-
-  const { data: ticket, error } = await db
-    .from("tickets")
-    .select("id, from_name, from_email, subject, body, classification_status")
-    .eq("id", ticketId)
-    .single();
-  if (error || !ticket) return { ok: false, error: "Ticket no encontrado" };
-  if (ticket.classification_status === "classified") return { ok: true };
-
+async function attemptClassification(ticket: TicketRow, cats: CategoryDef[]): Promise<JobOutcome> {
   const result = await classifyEmail(
     { fromName: ticket.from_name, fromEmail: ticket.from_email, subject: ticket.subject, body: ticket.body },
     cats,
   );
-
   if (!result.ok) {
-    await db
-      .from("tickets")
-      .update({ classification_status: "failed", classification_error: result.error.slice(0, 1000) })
-      .eq("id", ticketId);
-    return { ok: false, error: result.error };
+    return result.retryAfterMs !== undefined
+      ? { kind: "rate_limited", error: result.error, retryAfterMs: result.retryAfterMs }
+      : { kind: "failed", error: result.error };
   }
 
   const c = result.data;
-  const { error: upErr } = await db
+  const db = createAdminClient();
+  const { error } = await db
     .from("tickets")
     .update({
       classification_status: "classified",
@@ -84,33 +67,70 @@ export async function classifyTicket(
       ai_category_id: c.categoryId,
       ai_confidence: c.confidence,
       ai_reason: c.reason,
+      ai_summary: c.summary,
       ai_model: c.model,
       ai_injection_suspected: c.injectionSuspected,
       ai_alternative_category_id: c.alternativeCategoryId,
       classification_error: null,
       classified_at: new Date().toISOString(),
     })
-    .eq("id", ticketId)
-    .neq("classification_status", "classified"); // evita carreras entre dos reintentos
-  if (upErr) return { ok: false, error: upErr.message };
-  return { ok: true };
+    .eq("id", ticket.id)
+    .neq("classification_status", "classified"); // nunca pisa una clasificación/corrección previa
+  return error ? { kind: "failed", error: error.message } : { kind: "done" };
 }
 
-/** Clasifica todos los tickets pendientes o fallidos (o los indicados). */
-export async function classifyPending(onlyIds?: string[]) {
+/** Solo tras agotar los reintentos el ticket queda «Sin clasificar» (con botón de reintentar). */
+async function markFailed(ticket: TicketRow, error: string) {
+  await createAdminClient()
+    .from("tickets")
+    .update({ classification_status: "failed", classification_error: error.slice(0, 1000) })
+    .eq("id", ticket.id);
+}
+
+export type ClassifyRunResult = { total: number; classified: number; failed: number; remaining: number; retries: number };
+
+/**
+ * Clasifica los tickets pendientes (y, si se pide, los fallidos) en paralelo con
+ * reintentos automáticos. Con `budgetMs`, para de empezar trabajos nuevos al agotarlo
+ * y devuelve cuántos quedan (siguen «pendientes») para continuar en otra llamada.
+ */
+export async function classifyPending(opts: { includeFailed?: boolean; onlyIds?: string[]; budgetMs?: number } = {}): Promise<ClassifyRunResult> {
   const db = createAdminClient();
-  let query = db.from("tickets").select("id").in("classification_status", ["pending", "failed"]);
-  if (onlyIds) query = query.in("id", onlyIds);
+  let query = db
+    .from("tickets")
+    .select("id, from_name, from_email, subject, body, classification_status")
+    .in("classification_status", opts.includeFailed ? ["pending", "failed"] : ["pending"])
+    .order("received_at");
+  if (opts.onlyIds) query = query.in("id", opts.onlyIds);
   const { data, error } = await query;
   if (error) throw new Error(error.message);
 
+  const tickets = (data ?? []) as TicketRow[];
   const categories = await loadCategories();
-  const results = await mapLimit(data ?? [], CLASSIFY_CONCURRENCY, (t) => classifyTicket(t.id, categories));
-  return {
-    total: results.length,
-    classified: results.filter((r) => r.ok).length,
-    failed: results.filter((r) => !r.ok).length,
-  };
+  const r = await runQueue(tickets, (t) => attemptClassification(t, categories), {
+    concurrency: CLASSIFY_CONCURRENCY,
+    deadline: opts.budgetMs ? Date.now() + opts.budgetMs : undefined,
+    onFinalFailure: markFailed,
+  });
+  return { total: tickets.length, classified: r.done, failed: r.failed, remaining: r.remaining.length, retries: r.retries };
+}
+
+/** Clasifica un ticket concreto (alta manual o botón «Reintentar»), con los mismos reintentos. */
+export async function classifyTicket(ticketId: string): Promise<{ ok: boolean; error?: string; queued?: boolean }> {
+  const db = createAdminClient();
+  const { data: t } = await db.from("tickets").select("classification_status").eq("id", ticketId).single();
+  if (!t) return { ok: false, error: "Ticket no encontrado" };
+  if (t.classification_status === "classified") return { ok: true };
+
+  // Si estaba «fallido», vuelve a «pendiente» para que la cola lo procese.
+  if (t.classification_status === "failed") {
+    await db.from("tickets").update({ classification_status: "pending", classification_error: null }).eq("id", ticketId);
+  }
+  const r = await classifyPending({ onlyIds: [ticketId], budgetMs: 120_000 });
+  if (r.classified) return { ok: true };
+  if (r.remaining) return { ok: false, queued: true, error: "En cola por límite de peticiones" };
+  const { data: after } = await db.from("tickets").select("classification_error").eq("id", ticketId).single();
+  return { ok: false, error: after?.classification_error ?? "Error al clasificar" };
 }
 
 /**
@@ -118,7 +138,7 @@ export async function classifyPending(onlyIds?: string[]) {
  * - `external_id` es UNIQUE y usamos ON CONFLICT DO NOTHING => no duplica.
  * - Después clasifica lo que esté pendiente o haya fallado.
  */
-export async function importEmails() {
+export async function importEmails(opts: { budgetMs?: number } = {}) {
   const db = createAdminClient();
   const rows = (emails as RawEmail[]).map((e) => ({
     external_id: e.id,
@@ -136,7 +156,7 @@ export async function importEmails() {
     .select("id");
   if (error) throw new Error(`Error al importar: ${error.message}`);
 
-  const classification = await classifyPending();
+  const classification = await classifyPending({ includeFailed: true, budgetMs: opts.budgetMs });
   return { inserted: inserted?.length ?? 0, skipped: rows.length - (inserted?.length ?? 0), ...classification };
 }
 

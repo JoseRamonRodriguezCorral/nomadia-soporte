@@ -10,7 +10,10 @@ import { importEmails } from "../src/lib/tickets/service";
 importEmails()
   .then((r) => {
     console.log(`Insertados: ${r.inserted} · ya existían: ${r.skipped}`);
-    console.log(`Clasificación: ${r.classified}/${r.total} correctos · ${r.failed} fallidos`);
+    console.log(
+      `Clasificación: ${r.classified}/${r.total} correctos · ${r.failed} fallidos · ` +
+        `${r.retries} reintentos automáticos · ${r.remaining} en cola`,
+    );
   })
   .catch((e: unknown) => {
     console.error(e instanceof Error ? e.message : e);

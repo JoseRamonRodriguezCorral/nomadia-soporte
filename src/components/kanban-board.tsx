@@ -12,7 +12,7 @@ import { LOW_CONFIDENCE_THRESHOLD, STATUS_LABELS, TICKET_STATUSES, type Ticket, 
 
 export type KanbanTicket = Pick<
   Ticket,
-  "id" | "subject" | "from_name" | "from_email" | "received_at" | "status" | "ai_confidence" | "ai_injection_suspected"
+  "id" | "subject" | "from_name" | "from_email" | "received_at" | "status" | "ai_confidence" | "ai_injection_suspected" | "ai_summary"
 >;
 
 const COLUMN_ACCENT: Record<TicketStatus, string> = {
@@ -25,7 +25,16 @@ const COLUMN_ACCENT: Record<TicketStatus, string> = {
 export function KanbanBoard({ initialTickets }: { initialTickets: KanbanTicket[] }) {
   const [tickets, setTickets] = useState(initialTickets);
   const [error, setError] = useState<string | null>(null);
-  const [, startTransition] = useTransition();
+  const [isMoving, startTransition] = useTransition();
+
+  // Tiempo real: cuando el servidor manda datos nuevos (otro usuario movió o se
+  // reasignó un ticket), se adoptan, salvo mientras hay un movimiento propio en curso.
+  // Patrón de React "ajustar estado cuando cambia una prop" (sin useEffect).
+  const [lastInitial, setLastInitial] = useState(initialTickets);
+  if (initialTickets !== lastInitial && !isMoving) {
+    setLastInitial(initialTickets);
+    setTickets(initialTickets);
+  }
 
   // distance: 6px para distinguir entre "arrastrar" y "hacer clic" en la tarjeta
   const sensors = useSensors(
@@ -101,6 +110,7 @@ function Card({ ticket }: { ticket: KanbanTicket }) {
       <Link href={`/tickets/${ticket.id}`} className="block text-sm font-medium hover:text-teal-700" draggable={false}>
         {ticket.subject}
       </Link>
+      {ticket.ai_summary && <p className="mt-1 line-clamp-2 text-xs text-zinc-600">{ticket.ai_summary}</p>}
       <p className="mt-1 truncate text-xs text-zinc-500">{ticket.from_name ?? ticket.from_email}</p>
       <div className="mt-2 flex items-center justify-between gap-2">
         <span className="text-xs text-zinc-400">{formatDate(ticket.received_at)}</span>

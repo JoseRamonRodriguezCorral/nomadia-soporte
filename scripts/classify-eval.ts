@@ -87,10 +87,14 @@ async function main() {
 
   for (const [i, e] of emails.entries()) {
     const t0 = Date.now();
-    const r = await classifyEmail(
-      { fromName: e.from_name, fromEmail: e.from_email, subject: e.subject, body: e.body },
-      categories,
-    );
+    const input = { fromName: e.from_name, fromEmail: e.from_email, subject: e.subject, body: e.body };
+    let r = await classifyEmail(input, categories);
+    // Límite de peticiones: esperar lo que pide el proveedor y repetir (no es un fallo del modelo).
+    for (let tries = 0; !r.ok && r.retryAfterMs !== undefined && tries < 10; tries++) {
+      console.log(`          (límite de peticiones: espero ${Math.round(r.retryAfterMs / 1000)} s)`);
+      await sleep(r.retryAfterMs);
+      r = await classifyEmail(input, categories);
+    }
     const ms = Date.now() - t0;
 
     if (r.ok) {
