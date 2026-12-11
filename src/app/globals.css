@@ -5,7 +5,31 @@
   --font-mono: var(--font-geist-mono);
 }
 
+html {
+  scroll-behavior: smooth;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
 body {
   background: #f6f7f9;
   color: #18181b;
+}
+
+/* La intro no se muestra si ya se vio en esta sesión (lo marca un script previo al pintado) */
+[data-intro-seen] .intro-splash {
+  display: none;
+}
+
+/* Intro: oculta desde el primer pintado lo que GSAP revelará (evita el destello antes de hidratar). */
+.intro-splash .intro-letter,
+.intro-splash .intro-tag,
+.intro-splash .intro-dot,
+.intro-splash #intro-path,
+.intro-splash #intro-plane {
+  visibility: hidden;
 }

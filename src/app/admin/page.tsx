@@ -65,25 +65,33 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             <h1 className="text-xl font-semibold">Administración</h1>
             <p className="text-sm text-zinc-500">Todos los tickets, su estado y quién los tiene.</p>
           </div>
-          <AdminActions
-            hasFailed={tickets.some((t) => t.classification_status === "failed")}
-            hasPending={tickets.some((t) => t.classification_status === "pending")}
-          />
+          <div className="flex flex-wrap items-start gap-2">
+            <a
+              href="#nuevo-ticket"
+              className="rounded-lg border border-teal-700 bg-white px-3 py-1.5 text-sm font-medium text-teal-800 hover:bg-teal-50"
+            >
+              + Añadir correo a mano
+            </a>
+            <AdminActions
+              hasFailed={tickets.some((t) => t.classification_status === "failed")}
+              hasPending={tickets.some((t) => t.classification_status === "pending")}
+            />
+          </div>
         </div>
 
         {/* Resumen */}
         <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4 xl:grid-cols-8">
           {TICKET_STATUSES.map((s) => (
-            <Stat key={s} label={STATUS_LABELS[s]} value={byStatus[s]} href={`/admin?status=${s}`} />
+            <Stat key={s} label={STATUS_LABELS[s]} value={byStatus[s]} href={`/admin?status=${s}#tickets`} />
           ))}
-          <Stat label="Sin clasificar" value={unclassified} href="/admin?flag=unclassified" tone={unclassified ? "red" : undefined} />
-          <Stat label="A revisar" value={toReview} href="/admin?flag=review" tone={toReview ? "orange" : undefined} />
-          <Stat label="Con alternativa" value={withAlternative} hint="dudosos entre dos categorías" href="/admin?flag=alternative" />
+          <Stat label="Sin clasificar" value={unclassified} href="/admin?flag=unclassified#tickets" tone={unclassified ? "red" : undefined} />
+          <Stat label="A revisar" value={toReview} href="/admin?flag=review#tickets" tone={toReview ? "orange" : undefined} />
+          <Stat label="Con alternativa" value={withAlternative} hint="dudosos entre dos categorías" href="/admin?flag=alternative#tickets" />
           <Stat
             label="Corregidos por el admin"
             value={corrected}
             hint={`de ${classified.length} clasificados por la IA`}
-            href="/admin?flag=corrected"
+            href="/admin?flag=corrected#tickets"
           />
         </section>
 
@@ -102,7 +110,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 const mine = tickets.filter((t) => t.assignee_id === o.id);
                 return (
                   <tr key={o.id} className="border-t border-zinc-100">
-                    <td className="px-4 py-2"><Link className="hover:text-teal-700" href={`/admin?assignee=${o.id}`}>{o.full_name}</Link></td>
+                    <td className="px-4 py-2"><Link className="hover:text-teal-700" href={`/admin?assignee=${o.id}#tickets`}>{o.full_name}</Link></td>
                     <td className="px-4 py-2 text-zinc-500">{categories.filter((c) => c.owner_id === o.id).map((c) => c.name).join(", ") || "—"}</td>
                     {TICKET_STATUSES.map((s) => <td key={s} className="px-4 py-2 text-right tabular-nums">{mine.filter((t) => t.status === s).length}</td>)}
                     <td className="px-4 py-2 text-right font-medium tabular-nums">{mine.length}</td>
@@ -124,14 +132,14 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
         />
 
         {/* Filtros (formulario GET: los filtros quedan en la URL) */}
-        <form className="flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm">
+        <form id="tickets" action="/admin#tickets" className="scroll-mt-6 flex flex-wrap items-end gap-3 rounded-xl border border-zinc-200 bg-white p-4 text-sm">
           <Select name="status" label="Estado" value={f.status} options={TICKET_STATUSES.map((s) => [s, STATUS_LABELS[s]])} />
           <Select name="category" label="Categoría" value={f.category} options={categories.map((c) => [c.id, c.name])} />
           <Select name="assignee" label="Responsable" value={f.assignee} options={owners.map((o) => [o.id, o.full_name])} />
           <Select name="flag" label="Marcas" value={f.flag}
             options={[["review", "A revisar"], ["alternative", "Con alternativa (dudosos)"], ["unclassified", "Sin clasificar"], ["corrected", "Corregidos por admin"]]} />
           <button className="rounded-lg bg-zinc-900 px-4 py-1.5 font-medium text-white">Filtrar</button>
-          <Link href="/admin" className="px-2 py-1.5 text-zinc-500 hover:text-zinc-900">Limpiar</Link>
+          <Link href="/admin#tickets" className="px-2 py-1.5 text-zinc-500 hover:text-zinc-900">Limpiar</Link>
           <span className="ml-auto text-zinc-500">{filtered.length} de {tickets.length} tickets</span>
         </form>
 
@@ -197,9 +205,10 @@ function Stat({ label, value, hint, href, tone }: { label: string; value: number
   const color = tone === "red" ? "text-red-700" : tone === "orange" ? "text-orange-700" : "text-zinc-900";
   return (
     <Link href={href} className="rounded-xl border border-zinc-200 bg-white p-4 hover:border-teal-600">
-      <p className="text-xs text-zinc-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${color}`}>{value}</p>
-      {hint && <p className="text-xs text-zinc-400">{hint}</p>}
+      {/* Etiqueta con altura fija de 2 líneas: así todos los números quedan a la misma altura */}
+      <p className="h-8 text-xs leading-4 text-zinc-500">{label}</p>
+      <p className={`mt-1 text-3xl font-semibold leading-none tabular-nums ${color}`}>{value}</p>
+      {hint && <p className="mt-2 text-xs leading-4 text-zinc-400">{hint}</p>}
     </Link>
   );
 }

@@ -64,7 +64,7 @@ const initial: CreateTicketState = { ok: false, message: null };
 export function NewTicketForm() {
   const [state, action, pending] = useActionState(createTicketAction, initial);
   return (
-    <section className="rounded-xl border border-zinc-200 bg-white p-5">
+    <section id="nuevo-ticket" className="scroll-mt-6 rounded-xl border border-zinc-200 bg-white p-5">
       <h2 className="font-semibold">Nuevo ticket</h2>
       <p className="text-sm text-zinc-500">Se clasifica con el LLM y se asigna al responsable, igual que un correo.</p>
       <form action={action} className="mt-4 grid gap-3 text-sm md:grid-cols-2">
