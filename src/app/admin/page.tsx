@@ -1,7 +1,9 @@
 import Link from "next/link";
+import { Suspense } from "react";
 import { AppHeader } from "@/components/app-header";
 import { AdminActions, NewTicketForm } from "@/components/admin-actions";
 import { CategoryOwners } from "@/components/category-owners";
+import { SmoothTicketsScroll } from "@/components/smooth-tickets-scroll";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { ClassificationBadge, ConfidenceBadge, ReviewBadge, StatusBadge, formatDate } from "@/components/badges";
 import { requireAdmin } from "@/lib/auth";
@@ -60,6 +62,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
       <AppHeader profile={profile} />
       <main className="mx-auto w-full max-w-7xl flex-1 space-y-6 px-6 py-6">
         <RealtimeRefresh channel="admin-tickets" />
+        <Suspense fallback={null}>
+          <SmoothTicketsScroll />
+        </Suspense>
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div>
             <h1 className="text-xl font-semibold">Administración</h1>
