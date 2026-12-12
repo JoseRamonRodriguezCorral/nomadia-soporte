@@ -26,8 +26,10 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  const { data } = await supabase.auth.getClaims();
-  const isLoggedIn = Boolean(data?.claims);
+  // getUser() pregunta a Supabase (no solo valida la firma del JWT): así el proxy y las páginas
+  // (requireUser) opinan lo mismo sobre si hay sesión y no puede haber bucle de redirecciones.
+  const { data } = await supabase.auth.getUser();
+  const isLoggedIn = Boolean(data?.user);
   const isLogin = request.nextUrl.pathname.startsWith("/login");
 
   if (!isLoggedIn && !isLogin) {
@@ -36,7 +38,7 @@ export async function proxy(request: NextRequest) {
     url.search = "";
     return NextResponse.redirect(url);
   }
-  if (isLoggedIn && isLogin) {
+  if (isLoggedIn && isLogin && !request.nextUrl.searchParams.has("sesion")) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
     return NextResponse.redirect(url);
