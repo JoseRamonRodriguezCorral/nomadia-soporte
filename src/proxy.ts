@@ -26,11 +26,13 @@ export async function proxy(request: NextRequest) {
     },
   );
 
-  // getUser() pregunta a Supabase (no solo valida la firma del JWT): así el proxy y las páginas
-  // (requireUser) opinan lo mismo sobre si hay sesión y no puede haber bucle de redirecciones.
-  const { data } = await supabase.auth.getUser();
-  const isLoggedIn = Boolean(data?.user);
+  // getClaims() comprueba la firma del JWT en local (con claves asimétricas no llama a Supabase) y,
+  // si el token ha caducado, lo refresca y reescribe las cookies. Las páginas confirman además con
+  // getUser() (requireUser); si esa comprobación falla, mandan a /login?sesion=caducada.
+  const { data } = await supabase.auth.getClaims();
+  const isLoggedIn = Boolean(data?.claims?.sub);
   const isLogin = request.nextUrl.pathname.startsWith("/login");
+  const staleSession = isLogin && request.nextUrl.searchParams.has("sesion");
 
   if (!isLoggedIn && !isLogin) {
     const url = request.nextUrl.clone();
@@ -38,9 +40,17 @@ export async function proxy(request: NextRequest) {
     url.search = "";
     return NextResponse.redirect(url);
   }
-  if (isLoggedIn && isLogin && !request.nextUrl.searchParams.has("sesion")) {
+  if (isLoggedIn && staleSession) {
+    // Las páginas dicen que la sesión ya no vale (revocada o sin perfil) aunque el JWT siga siendo
+    // válido: se borran las cookies aquí, así el siguiente acceso empieza limpio y no puede haber
+    // bucle de redirecciones entre /login y /.
+    await supabase.auth.signOut({ scope: "local" });
+    return response;
+  }
+  if (isLoggedIn && isLogin) {
     const url = request.nextUrl.clone();
     url.pathname = "/";
+    url.search = "";
     return NextResponse.redirect(url);
   }
   return response;

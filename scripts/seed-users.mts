@@ -42,7 +42,10 @@ async function findUserIdByEmail(email: string): Promise<string | null> {
 }
 
 async function upsertUser(u: DemoUser): Promise<string> {
-  const metadata = { full_name: u.fullName, role: u.role };
+  // El rol va en app_metadata: solo se puede escribir con la secret key. user_metadata lo puede
+  // fijar cualquiera al registrarse, así que nunca debe decidir permisos.
+  const metadata = { full_name: u.fullName };
+  const appMetadata = { role: u.role };
   let id = await findUserIdByEmail(u.email);
 
   if (!id) {
@@ -51,6 +54,7 @@ async function upsertUser(u: DemoUser): Promise<string> {
       password: DEMO_PASSWORD,
       email_confirm: true,
       user_metadata: metadata,
+      app_metadata: appMetadata,
     });
     if (error) throw new Error(`createUser ${u.email}: ${error.message}`);
     id = data.user.id;
@@ -59,6 +63,7 @@ async function upsertUser(u: DemoUser): Promise<string> {
     const { error } = await supabase.auth.admin.updateUserById(id, {
       password: DEMO_PASSWORD,
       user_metadata: metadata,
+      app_metadata: appMetadata,
     });
     if (error) throw new Error(`updateUser ${u.email}: ${error.message}`);
     console.log(`= existía  ${u.email} (actualizado)`);

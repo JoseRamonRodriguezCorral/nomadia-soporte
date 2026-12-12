@@ -13,6 +13,20 @@ import { STATUS_LABELS, TICKET_STATUSES, needsReview, type Category, type Profil
 // La importación clasifica decenas de correos: damos margen a la función en Vercel.
 export const maxDuration = 300;
 
+/**
+ * Solo las columnas que pinta la lista: sin el cuerpo del correo (hasta 20.000 caracteres por
+ * ticket) ni los textos largos del modelo, que solo hacen falta en el detalle.
+ */
+const LIST_COLUMNS =
+  "id, external_id, subject, ai_summary, from_name, from_email, received_at, status, category_id, assignee_id, " +
+  "classification_status, ai_category_id, ai_alternative_category_id, ai_confidence, ai_injection_suspected";
+type ListTicket = Pick<
+  Ticket,
+  | "id" | "external_id" | "subject" | "ai_summary" | "from_name" | "from_email" | "received_at" | "status"
+  | "category_id" | "assignee_id" | "classification_status" | "ai_category_id" | "ai_alternative_category_id"
+  | "ai_confidence" | "ai_injection_suspected"
+>;
+
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
 
 export default async function AdminPage({ searchParams }: { searchParams: SearchParams }) {
@@ -27,11 +41,11 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
 
   const supabase = await createClient();
   const [{ data: ticketRows }, { data: catRows }, { data: profileRows }] = await Promise.all([
-    supabase.from("tickets").select("*").order("received_at", { ascending: false }),
+    supabase.from("tickets").select(LIST_COLUMNS).order("received_at", { ascending: false }),
     supabase.from("categories").select("*").order("sort_order"),
     supabase.from("profiles").select("id, full_name, email, role").order("full_name"),
   ]);
-  const tickets = (ticketRows ?? []) as Ticket[];
+  const tickets = (ticketRows ?? []) as unknown as ListTicket[];
   const categories = (catRows ?? []) as Category[];
   const owners = ((profileRows ?? []) as Profile[]).filter((p) => p.role === "owner");
   const catName = (id: string | null) => categories.find((c) => c.id === id)?.name ?? "—";
@@ -41,6 +55,10 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
   const byStatus = Object.fromEntries(TICKET_STATUSES.map((s) => [s, tickets.filter((t) => t.status === s && t.assignee_id).length]));
   const unclassified = tickets.filter((t) => t.classification_status !== "classified").length;
   const toReview = tickets.filter(needsReview).length;
+  // Clasificados cuya categoría no tiene responsable: no salen en ningún tablero. Se avisan aquí y
+  // se reparten solos en cuanto se asigna un responsable a la categoría (trigger de la BD).
+  const isUnassigned = (t: ListTicket) => t.classification_status === "classified" && !t.assignee_id;
+  const unassigned = tickets.filter(isUnassigned).length;
   const classified = tickets.filter((t) => t.classification_status === "classified");
   const corrected = classified.filter((t) => t.ai_category_id && t.category_id !== t.ai_category_id).length;
   const withAlternative = tickets.filter((t) => t.classification_status === "classified" && t.ai_alternative_category_id).length;
@@ -53,6 +71,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
     (!f.flag ||
       (f.flag === "review" && needsReview(t)) ||
       (f.flag === "unclassified" && t.classification_status !== "classified") ||
+      (f.flag === "unassigned" && isUnassigned(t)) ||
       (f.flag === "alternative" && t.classification_status === "classified" && !!t.ai_alternative_category_id) ||
       (f.flag === "corrected" && !!t.ai_category_id && t.category_id !== t.ai_category_id)),
   );
@@ -90,6 +109,9 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             <Stat key={s} label={STATUS_LABELS[s]} value={byStatus[s]} href={`/admin?status=${s}#tickets`} />
           ))}
           <Stat label="Sin clasificar" value={unclassified} href="/admin?flag=unclassified#tickets" tone={unclassified ? "red" : undefined} />
+          {unassigned > 0 && (
+            <Stat label="Sin responsable" value={unassigned} hint="su categoría no tiene responsable" href="/admin?flag=unassigned#tickets" tone="red" />
+          )}
           <Stat label="A revisar" value={toReview} href="/admin?flag=review#tickets" tone={toReview ? "orange" : undefined} />
           <Stat label="Con alternativa" value={withAlternative} hint="dudosos entre dos categorías" href="/admin?flag=alternative#tickets" />
           <Stat
@@ -142,7 +164,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
           <Select name="category" label="Categoría" value={f.category} options={categories.map((c) => [c.id, c.name])} />
           <Select name="assignee" label="Responsable" value={f.assignee} options={owners.map((o) => [o.id, o.full_name])} />
           <Select name="flag" label="Marcas" value={f.flag}
-            options={[["review", "A revisar"], ["alternative", "Con alternativa (dudosos)"], ["unclassified", "Sin clasificar"], ["corrected", "Corregidos por admin"]]} />
+            options={[["review", "A revisar"], ["alternative", "Con alternativa (dudosos)"], ["unclassified", "Sin clasificar"], ["unassigned", "Sin responsable"], ["corrected", "Corregidos por admin"]]} />
           <button className="rounded-lg bg-zinc-900 px-4 py-1.5 font-medium text-white">Filtrar</button>
           <Link href="/admin#tickets" className="px-2 py-1.5 text-zinc-500 hover:text-zinc-900">Limpiar</Link>
           <span className="ml-auto text-zinc-500">{filtered.length} de {tickets.length} tickets</span>
@@ -182,7 +204,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                     )}
                   </td>
                   <td className="px-4 py-2">{ownerName(t.assignee_id)}</td>
-                  <td className="px-4 py-2">{t.assignee_id ? <StatusBadge status={t.status} /> : <ClassificationBadge ticket={t} />}</td>
+                  <td className="px-4 py-2">{t.assignee_id ? (
+                      <StatusBadge status={t.status} />
+                    ) : isUnassigned(t) ? (
+                      <span className="inline-flex rounded-full bg-red-50 px-2 py-0.5 text-xs font-medium text-red-700 ring-1 ring-red-200">Sin responsable</span>
+                    ) : (
+                      <ClassificationBadge ticket={t} />
+                    )}</td>
                   <td className="px-4 py-2">
                     <span className="flex flex-wrap gap-1">
                       <ConfidenceBadge value={t.ai_confidence} />

@@ -84,7 +84,9 @@ async function markFailed(ticket: TicketRow, error: string) {
   await createAdminClient()
     .from("tickets")
     .update({ classification_status: "failed", classification_error: error.slice(0, 1000) })
-    .eq("id", ticket.id);
+    .eq("id", ticket.id)
+    // Si otra ejecución en paralelo (p. ej. «Reintentar» + «Continuar») ya lo clasificó, no se pisa.
+    .neq("classification_status", "classified");
 }
 
 export type ClassifyRunResult = { total: number; classified: number; failed: number; remaining: number; retries: number };
