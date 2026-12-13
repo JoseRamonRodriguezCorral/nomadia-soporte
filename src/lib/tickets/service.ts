@@ -140,15 +140,19 @@ export async function classifyTicket(ticketId: string): Promise<{ ok: boolean; e
   return { ok: false, error: after?.classification_error ?? "Error al clasificar" };
 }
 
+export type InsertEmailsResult = { inserted: number; skipped: number; conflicts: string[] };
+
 /**
- * Importa los correos de ejemplo (data/emails.json) o, con `opts.emails`, los de un archivo subido. Idempotente:
- * - `external_id` es UNIQUE y usamos ON CONFLICT DO NOTHING => no duplica.
- * - Después clasifica lo que esté pendiente o haya fallado.
+ * Parte de BD de la importación (sin clasificar), separada para poder probarla sin gastar llamadas al LLM.
+ * Idempotente: `external_id` es UNIQUE y se inserta con ON CONFLICT DO NOTHING, así que importar dos veces
+ * el mismo correo no crea dos tickets.
+ *
+ * Ojo con un caso distinto: un correo NUEVO que reutiliza el `id` de uno ya importado pero con otro
+ * contenido. No se duplica ni se sobrescribe (se omite), pero tampoco se pierde en silencio: su id se
+ * devuelve en `conflicts` para avisar al admin.
  */
-export async function importEmails(opts: { budgetMs?: number; emails?: ImportEmail[] } = {}) {
+export async function insertEmails(source: Array<RawEmail | ImportEmail>): Promise<InsertEmailsResult> {
   const db = createAdminClient();
-  // Sin `emails`: los 50 de ejemplo (data/emails.json). Con `emails`: los de un archivo subido por el admin.
-  const source: Array<RawEmail | ImportEmail> = opts.emails ?? (emails as RawEmail[]);
   const rows = source.map((e) => ({
     external_id: e.id,
     source: "email" as const,
@@ -159,14 +163,43 @@ export async function importEmails(opts: { budgetMs?: number; emails?: ImportEma
     received_at: e.received_at,
   }));
 
+  // Conflictos: mismo external_id ya guardado con otro remitente/asunto/cuerpo.
+  const conflicts: string[] = [];
+  const norm = (v: string) => v.trim();
+  for (let i = 0; i < rows.length; i += 100) {
+    const chunk = rows.slice(i, i + 100);
+    const { data: existing, error: exErr } = await db
+      .from("tickets")
+      .select("external_id, from_email, subject, body")
+      .in("external_id", chunk.map((r) => r.external_id));
+    if (exErr) throw new Error(`Error al comprobar duplicados: ${exErr.message}`);
+    const byId = new Map((existing ?? []).map((e) => [e.external_id as string, e]));
+    for (const r of chunk) {
+      const old = byId.get(r.external_id);
+      if (old && (norm(old.from_email) !== norm(r.from_email) || norm(old.subject) !== norm(r.subject) || norm(old.body) !== norm(r.body))) {
+        conflicts.push(r.external_id);
+      }
+    }
+  }
+
   const { data: inserted, error } = await db
     .from("tickets")
     .upsert(rows, { onConflict: "external_id", ignoreDuplicates: true })
     .select("id");
   if (error) throw new Error(`Error al importar: ${error.message}`);
 
+  const n = inserted?.length ?? 0;
+  return { inserted: n, skipped: rows.length - n, conflicts };
+}
+
+/**
+ * Importa los correos de ejemplo (data/emails.json) o, con `opts.emails`, los de un archivo subido,
+ * y después clasifica lo que esté pendiente o haya fallado. Idempotente (ver `insertEmails`).
+ */
+export async function importEmails(opts: { budgetMs?: number; emails?: ImportEmail[] } = {}) {
+  const ins = await insertEmails(opts.emails ?? (emails as RawEmail[]));
   const classification = await classifyPending({ includeFailed: true, budgetMs: opts.budgetMs });
-  return { inserted: inserted?.length ?? 0, skipped: rows.length - (inserted?.length ?? 0), ...classification };
+  return { ...ins, ...classification };
 }
 
 export type ManualTicketInput = {

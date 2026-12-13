@@ -26,6 +26,14 @@ function progressMessage(r: ClassifyRunResult, prefix = ""): string {
   return parts.join(" · ");
 }
 
+/** Resumen de una importación: nuevos, ya existentes y (si los hay) correos con id repetido pero contenido distinto. */
+function importSummary(r: { inserted: number; skipped: number; conflicts: string[] }): string {
+  const base = `${r.inserted} nuevos (${r.skipped} ya existían)`;
+  if (!r.conflicts.length) return base;
+  const ids = r.conflicts.slice(0, 3).join(", ") + (r.conflicts.length > 3 ? "…" : "");
+  return `${base} · ${r.conflicts.length} NO importados: su id ya existe con otro contenido (${ids})`;
+}
+
 function refresh(ticketId?: string) {
   revalidatePath("/board");
   revalidatePath("/admin");
@@ -117,7 +125,7 @@ export async function importEmailsAction(): Promise<ActionResult> {
     refresh();
     return {
       ok: true,
-      message: progressMessage(r, `Importados ${r.inserted} nuevos (${r.skipped} ya existían) · `),
+      message: progressMessage(r, `Importados ${importSummary(r)} · `),
       remaining: r.remaining,
     };
   } catch (e: unknown) {
@@ -174,7 +182,7 @@ export async function importFileAction(formData: FormData): Promise<ActionResult
     refresh();
     return {
       ok: true,
-      message: progressMessage(r, `Archivo «${file.name}»: ${r.inserted} nuevos (${r.skipped} ya existían) · `),
+      message: progressMessage(r, `Archivo «${file.name}»: ${importSummary(r)} · `),
       remaining: r.remaining,
     };
   } catch (e: unknown) {

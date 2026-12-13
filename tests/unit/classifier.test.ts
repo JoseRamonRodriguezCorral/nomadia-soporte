@@ -107,9 +107,17 @@ describe("modelos", () => {
   it("detecta los modelos de razonamiento (sin temperature)", () => {
     expect(isReasoningModel("openai/gpt-5-mini")).toBe(true);
     expect(isReasoningModel("openai/gpt-6.1-terra")).toBe(true);
+    expect(isReasoningModel("openai/gpt-6-luna")).toBe(true);
+    expect(isReasoningModel("anthropic/claude-haiku-5.5")).toBe(false);
     expect(isReasoningModel("openai/o3")).toBe(true);
     expect(isReasoningModel("openai/gpt-4.1-mini")).toBe(false);
     expect(isReasoningModel("alibaba/qwen3.7-flash")).toBe(false);
+  });
+
+  it("sin variables de entorno usa la cadena por defecto: Luna, Haiku y Qwen (proveedores distintos)", () => {
+    vi.stubEnv("LLM_MODEL", "");
+    vi.stubEnv("LLM_FALLBACK_MODEL", undefined);
+    expect(getModelChain()).toEqual(["openai/gpt-6-luna", "anthropic/claude-haiku-5.5", "alibaba/qwen3.7-flash"]);
   });
 
   it("cadena principal + respaldo desde variables de entorno", () => {
