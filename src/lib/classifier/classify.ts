@@ -15,7 +15,7 @@ import { buildInstructions, buildUserPrompt } from "./prompt";
  * se autentica solo con OIDC). Así el modelo principal y el de respaldo pueden
  * ser de PROVEEDORES DISTINTOS: si uno cae, responde el otro.
  */
-export const DEFAULT_MODEL = "openai/gpt-5-mini";
+export const DEFAULT_MODEL = "openai/gpt-6-luna";
 export const DEFAULT_FALLBACK_MODEL = "alibaba/qwen3.7-flash";
 
 /** Si el modelo ve una alternativa plausible, la confianza no puede ser "de caso claro". */

@@ -19,3 +19,27 @@ y el problema no es un fallo general del portal (a diferencia de MAIL-022, PDF e
 **Decisión:** gpt-5-mini como principal (más preciso y más rápido en la mediana; su latencia tiene picos
 por ser un modelo de razonamiento) y qwen3.7-flash como respaldo de otro proveedor (98%, más barato por token,
 latencia más estable pero más alta). Ambos coinciden en marcar MAIL-006 como el caso más dudoso.
+
+
+---
+
+# Actualización 13/12/2026: gpt-6-luna (prompt v5, 50 correos + batería adversarial)
+
+OpenAI retiró `gpt-5-mini` el 11-12-2026. Con crédito de pago en el Gateway se midió `openai/gpt-6-luna` con el mismo script.
+
+| Métrica | gpt-5-mini | gpt-6-luna |
+|---|---|---|
+| Aciertos vs referencia (50 correos) | 50/50 | 49/50 |
+| Adversarial: inyección detectada / categoría | 18/18 · 19/19 | 18/18 · 19/19 |
+| Errores | 0 | 0 |
+| Latencia mediana / media / máxima | 3,4 s / 7,3 s / 38 s | 1,6 s / 1,8 s / 3,3 s |
+| Confianza < 0.80 ("Revisar") | MAIL-006, MAIL-009 | MAIL-030, MAIL-041, MAIL-047 |
+| Declara alternativa | 20/50 | 21/50 |
+| Precio por millón de tokens (entrada / salida) | ~0,25 $ / ~2 $ | 0,10 $ / 0,50 $ |
+
+**Único desacuerdo con la referencia:** MAIL-041 (el hotel no localiza una reserva confirmada). Luna → Reservas
+(0.78, alternativa "Durante el viaje"), referencia → "Durante el viaje". Queda en "Revisar" porque 0.78 < 0.80.
+
+**Decisión:** gpt-6-luna como principal; qwen3.7-flash sigue de respaldo (otro proveedor).
+Límites: referencia propia, una sola ejecución por modelo, prompt ajustado antes con gpt-5-mini; la latencia de Luna se midió
+con los 50 correos en paralelo.

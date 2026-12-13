@@ -25,6 +25,7 @@ const CANDIDATES = [
   "google/gemini-2.5-flash-lite",
   "google/gemini-3-flash",
   "anthropic/claude-haiku-4.5",
+  "anthropic/claude-haiku-5.5",
   "alibaba/qwen3.8-flash",
   "alibaba/qwen3.7-flash",
   "alibaba/qwen3.5-flash",
