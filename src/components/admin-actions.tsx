@@ -1,13 +1,14 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState, useTransition } from "react";
+import { useActionState, useRef, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import {
   continueClassification,
   createTicketAction,
   deleteAllTicketsAction,
   importEmailsAction,
+  importFileAction,
   retryAllFailed,
   type CreateTicketState,
 } from "@/app/actions/tickets";
@@ -18,6 +19,7 @@ export function AdminActions({ hasFailed, hasPending, ticketCount }: { hasFailed
   const [pending, start] = useTransition();
   const [confirming, setConfirming] = useState(false);
   const [word, setWord] = useState("");
+  const fileInput = useRef<HTMLInputElement>(null);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const router = useRouter();
 
@@ -35,6 +37,15 @@ export function AdminActions({ hasFailed, hasPending, ticketCount }: { hasFailed
       setMsg(r.ok ? { ok: true, text: r.message ?? "Hecho" } : { ok: false, text: r.error });
       router.refresh();
     });
+  }
+
+  function onFileChosen(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ""; // permite volver a elegir el mismo archivo
+    if (!file) return;
+    const fd = new FormData();
+    fd.set("file", file);
+    run(() => importFileAction(fd));
   }
 
   function deleteAll() {
@@ -67,7 +78,16 @@ export function AdminActions({ hasFailed, hasPending, ticketCount }: { hasFailed
         )}
         <button disabled={pending} onClick={() => run(importEmailsAction)}
           className="rounded-lg bg-teal-700 px-3 py-1.5 font-medium text-white hover:bg-teal-800 disabled:opacity-60">
-          {pending ? "Procesando…" : "Importar correos"}
+          {pending ? "Procesando…" : "Importar correos de ejemplo"}
+        </button>
+        <input ref={fileInput} type="file" accept=".json,application/json" className="hidden" onChange={onFileChosen} />
+        <button disabled={pending} onClick={() => fileInput.current?.click()}
+          title="Elige un archivo .json con el mismo formato que emails.json"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-teal-700 bg-white px-3 py-1.5 font-medium text-teal-800 hover:bg-teal-50 disabled:opacity-60">
+          <svg viewBox="0 0 24 24" className="h-4 w-4" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+          </svg>
+          Importar nuevos correos
         </button>
         {ticketCount > 0 && !confirming && (
           <button disabled={pending} onClick={() => setConfirming(true)}

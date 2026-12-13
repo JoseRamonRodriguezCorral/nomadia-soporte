@@ -80,18 +80,18 @@ export function IntroSplash() {
       role="presentation"
       className="intro-splash fixed inset-0 z-[100] flex cursor-pointer flex-col items-center justify-center bg-gradient-to-br from-slate-950 via-teal-950 to-teal-800 text-white"
     >
-      <svg viewBox="0 0 400 190" className="w-[min(88vw,520px)] overflow-visible" aria-hidden="true">
+      <svg viewBox="0 0 400 200" className="w-[min(88vw,520px)] overflow-visible" aria-hidden="true">
         <path
           id="intro-path"
-          d="M30 180 A170 170 0 0 1 370 180"
+          d="M20 190 A180 180 0 0 1 380 190"
           fill="none"
           stroke="rgb(94 234 212)"
           strokeWidth="2.5"
           strokeLinecap="round"
           strokeDasharray="1 7"
         />
-        <circle className="intro-dot" cx="30" cy="180" r="6" fill="rgb(94 234 212)" />
-        <circle className="intro-dot" cx="370" cy="180" r="6" fill="white" />
+        <circle className="intro-dot" cx="20" cy="190" r="6" fill="rgb(94 234 212)" />
+        <circle className="intro-dot" cx="380" cy="190" r="6" fill="white" />
         <g id="intro-plane">
           <path d="M14 0 L-11 -9 L-6 0 L-11 9 Z" fill="white" />
         </g>
@@ -103,7 +103,7 @@ export function IntroSplash() {
           </span>
         ))}
       </h1>
-      <p className="intro-tag mt-3 text-sm uppercase tracking-[0.3em] text-teal-200">Mesa de soporte</p>
+      <p className="intro-tag mt-3 pl-[0.3em] text-sm uppercase tracking-[0.3em] text-teal-200">Mesa de soporte</p>
       <p className="absolute bottom-6 text-xs text-teal-200/60">Haz clic para saltar</p>
     </div>
   );

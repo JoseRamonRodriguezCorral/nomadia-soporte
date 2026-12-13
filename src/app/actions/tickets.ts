@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireAdmin, requireUser } from "@/lib/auth";
 import { createClient } from "@/lib/supabase/server";
+import { MAX_IMPORT_BYTES, parseEmailsFile } from "@/lib/tickets/import-file";
 import { TICKET_STATUSES, type TicketStatus } from "@/lib/types";
 import {
   CLASSIFY_BUDGET_MS,
@@ -152,6 +153,32 @@ export async function deleteTicketAction(ticketId: string): Promise<ActionResult
     return { ok: true, message: "Ticket eliminado" };
   } catch (e: unknown) {
     return { ok: false, error: e instanceof Error ? e.message : "Error al eliminar" };
+  }
+}
+
+/**
+ * Importar correos desde un archivo JSON elegido por el admin (mismo formato que data/emails.json).
+ * Seguridad: solo admin; tamaño máximo; el contenido se valida con Zod antes de tocar la base de datos.
+ * Idempotente igual que la importación de ejemplo: el `id` de cada correo es su `external_id`.
+ */
+export async function importFileAction(formData: FormData): Promise<ActionResult> {
+  await requireAdmin();
+  const file = formData.get("file");
+  if (!(file instanceof File) || file.size === 0) return { ok: false, error: "Elige un archivo .json" };
+  if (file.size > MAX_IMPORT_BYTES) return { ok: false, error: "El archivo pesa más de 1 MB" };
+
+  const parsed = parseEmailsFile(await file.text());
+  if (!parsed.ok) return { ok: false, error: parsed.error };
+  try {
+    const r = await importEmails({ budgetMs: CLASSIFY_BUDGET_MS, emails: parsed.emails });
+    refresh();
+    return {
+      ok: true,
+      message: progressMessage(r, `Archivo «${file.name}»: ${r.inserted} nuevos (${r.skipped} ya existían) · `),
+      remaining: r.remaining,
+    };
+  } catch (e: unknown) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error al importar el archivo" };
   }
 }
 

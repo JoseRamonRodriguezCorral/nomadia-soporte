@@ -3,6 +3,7 @@ import { classifyEmail } from "@/lib/classifier/classify";
 import type { CategoryDef } from "@/lib/classifier/schema";
 import { runQueue, type JobOutcome } from "@/lib/tickets/queue";
 import emails from "../../../data/emails.json";
+import type { ImportEmail } from "@/lib/tickets/import-file";
 
 /**
  * Lógica de negocio de tickets que necesita la secret key (se salta RLS).
@@ -140,16 +141,18 @@ export async function classifyTicket(ticketId: string): Promise<{ ok: boolean; e
 }
 
 /**
- * Importa los correos de data/emails.json. Idempotente:
+ * Importa los correos de ejemplo (data/emails.json) o, con `opts.emails`, los de un archivo subido. Idempotente:
  * - `external_id` es UNIQUE y usamos ON CONFLICT DO NOTHING => no duplica.
  * - Después clasifica lo que esté pendiente o haya fallado.
  */
-export async function importEmails(opts: { budgetMs?: number } = {}) {
+export async function importEmails(opts: { budgetMs?: number; emails?: ImportEmail[] } = {}) {
   const db = createAdminClient();
-  const rows = (emails as RawEmail[]).map((e) => ({
+  // Sin `emails`: los 50 de ejemplo (data/emails.json). Con `emails`: los de un archivo subido por el admin.
+  const source: Array<RawEmail | ImportEmail> = opts.emails ?? (emails as RawEmail[]);
+  const rows = source.map((e) => ({
     external_id: e.id,
     source: "email" as const,
-    from_name: e.from_name,
+    from_name: e.from_name ?? null,
     from_email: e.from_email,
     subject: e.subject,
     body: e.body,
