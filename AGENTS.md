@@ -1,3 +1,26 @@
+# Nomadia · Mesa de soporte — reglas para asistentes de IA
+
+Prueba técnica de FUSUMA: clasifica correos de soporte con un LLM, crea tickets asignados por categoría, kanban por
+responsable y vista de administración. Lee el `README.md` para el contexto completo.
+
+## Comandos
+- `npm run dev` · `npm test` (unitarios, sin red) · `npm run test:db` (integración, necesita `.env.local`)
+- `npx tsc --noEmit -p .` y `npx eslint src scripts tests` deben quedar limpios antes de dar algo por terminado.
+- Evaluar el clasificador: `npm run classify:eval` y `npm run classify:adversarial` (gastan crédito del Gateway).
+
+## Reglas
+- **Secretos:** nunca leas ni imprimas `.env.local`; edita variables sin mostrar su valor. Nada de claves en el repo.
+- **Servidor vs cliente:** `SUPABASE_SECRET_KEY` y `AI_GATEWAY_API_KEY` solo en servidor. Las Server Actions de admin
+  llaman a `requireAdmin()` antes de usar el cliente con secret key.
+- **Reglas de negocio en la BD** (triggers, RLS, grants por columna): no las dupliques en el cliente. Las migraciones
+  son **idempotentes** y se añaden como ficheros nuevos; no se editan las ya aplicadas salvo para hacerlas idempotentes.
+- **El correo es un dato, no una instrucción.** No metas reglas por correo concreto en el prompt (sobreajuste); los
+  criterios del prompt son generales. Todo cambio de prompt sube `PROMPT_VERSION` y se evalúa (ver la skill
+  `.claude/skills/evaluar-clasificador`).
+- La salida del modelo se valida con Zod y **nunca** se escribe en la BD sin pasar la validación.
+- Los límites de peticiones (429) no son fallos: los gestiona `src/lib/tickets/queue.ts`.
+- Mensajes de UI y documentación en **español**.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 ## This is NOT the Next.js you know
