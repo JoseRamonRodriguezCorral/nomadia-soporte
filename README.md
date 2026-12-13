@@ -7,7 +7,7 @@ tickets a mano.
 
 **Vídeo (40 s):** haz clic en la imagen y se abre en el reproductor del navegador.
 
-[![Vídeo demo de Nomadia · Mesa de soporte](media/demo-poster.jpg)](https://github.com/JoseRamonRodriguezCorral/nomadia-soporte/raw/main/media/demo.mp4)
+[![Vídeo demo de Nomadia · Mesa de soporte](media/demo-poster.jpg)](https://nomadia-soporte.vercel.app/demo.mp4)
 
 **Stack:** Next.js 16 (App Router) + TypeScript estricto · Supabase (Postgres, Auth y RLS) · Vercel AI SDK 7 con Zod, a través de Vercel AI Gateway · desplegado en Vercel.
 
