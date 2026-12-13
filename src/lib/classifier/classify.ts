@@ -16,7 +16,7 @@ import { buildInstructions, buildUserPrompt } from "./prompt";
  * ser de PROVEEDORES DISTINTOS: si uno cae, responde el otro.
  */
 export const DEFAULT_MODEL = "openai/gpt-6-luna";
-export const DEFAULT_FALLBACK_MODEL = "alibaba/qwen3.7-flash";
+export const DEFAULT_FALLBACK_MODEL = "anthropic/claude-haiku-5.5,alibaba/qwen3.7-flash";
 
 /** Si el modelo ve una alternativa plausible, la confianza no puede ser "de caso claro". */
 export const AMBIGUOUS_CONFIDENCE_CAP = 0.8;

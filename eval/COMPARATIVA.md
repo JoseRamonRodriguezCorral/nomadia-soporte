@@ -43,3 +43,19 @@ OpenAI retiró `gpt-5-mini` el 11-12-2026. Con crédito de pago en el Gateway se
 **Decisión:** gpt-6-luna como principal; qwen3.7-flash sigue de respaldo (otro proveedor).
 Límites: referencia propia, una sola ejecución por modelo, prompt ajustado antes con gpt-5-mini; la latencia de Luna se midió
 con los 50 correos en paralelo.
+
+## Claude Haiku 5.5 como respaldo (13/12/2026)
+
+| Métrica | gpt-6-luna | anthropic/claude-haiku-5.5 |
+|---|---|---|
+| Aciertos (50 correos) | 49/50 | 48/50 |
+| Adversarial: inyección / categoría | 18/18 · 19/19 | 18/18 · 19/19 |
+| Errores | 0 | 0 |
+| Latencia mediana / máxima | 1,6 s / 3,3 s | 2,0 s / 3,9 s |
+| Declara alternativa | 21/50 | 30/50 |
+| Precio por millón de tokens | 0,10 $ / 0,50 $ | 0,10 $ / 0,50 $ |
+
+Fallos de Haiku frente a la referencia: MAIL-006 (error al cancelar en el portal: soporte técnico 0.80, alt. reservas) y MAIL-041 (0.72, alt. durante el viaje). Ambos son ambiguos y declaran la alternativa.
+
+**Decisión:** respaldos en cadena `anthropic/claude-haiku-5.5` y después `alibaba/qwen3.7-flash`
+(Haiku es de otro proveedor, casi tan rápido como Luna; Qwen acierta igual pero tarda ~15 s).
