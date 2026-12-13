@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AppHeader } from "@/components/app-header";
+import { DeleteTicketButton } from "@/components/delete-ticket-button";
 import { ClassificationBadge, ConfidenceBadge, ReviewBadge, StatusBadge, formatDate } from "@/components/badges";
 import { AdminTicketControls, StatusSelect } from "@/components/ticket-controls";
 import { requireUser } from "@/lib/auth";
@@ -85,6 +86,9 @@ export default async function TicketPage({ params }: { params: Promise<{ id: str
                     categories={cats.map((c) => ({ id: c.id, name: c.name }))}
                     canRetry={t.classification_status !== "classified"}
                   />
+                  <div className="mt-4 border-t border-zinc-100 pt-4">
+                    <DeleteTicketButton ticketId={t.id} subject={t.subject} variant="detail" redirectTo="/admin" />
+                  </div>
                 </div>
               )}
             </section>

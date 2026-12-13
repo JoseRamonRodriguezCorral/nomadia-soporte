@@ -193,3 +193,24 @@ export async function createManualTicket(input: ManualTicketInput) {
   const result = await classifyTicket(data.id);
   return { id: data.id as string, ...result };
 }
+
+/**
+ * Borra TODOS los tickets (y, por cascada, su historial). Solo la llama una acción de admin.
+ * Se hace con la clave de servidor porque los usuarios no tienen permiso de DELETE sobre tickets
+ * (RLS): el borrado masivo es una operación de administración, nunca de un responsable.
+ */
+export async function deleteAllTickets(): Promise<{ deleted: number }> {
+  const { error, count } = await createAdminClient()
+    .from("tickets")
+    .delete({ count: "exact" })
+    .not("id", "is", null);
+  if (error) throw new Error(`No se pudieron borrar los tickets: ${error.message}`);
+  return { deleted: count ?? 0 };
+}
+
+/** Borra un ticket (y, por cascada, su historial). Devuelve false si no existía. */
+export async function deleteTicket(ticketId: string): Promise<boolean> {
+  const { error, count } = await createAdminClient().from("tickets").delete({ count: "exact" }).eq("id", ticketId);
+  if (error) throw new Error(`No se pudo borrar el ticket: ${error.message}`);
+  return (count ?? 0) > 0;
+}

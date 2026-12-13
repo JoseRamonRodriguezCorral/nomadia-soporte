@@ -4,6 +4,7 @@ import { AppHeader } from "@/components/app-header";
 import { AdminActions, NewTicketForm } from "@/components/admin-actions";
 import { CategoryOwners } from "@/components/category-owners";
 import { SmoothTicketsScroll } from "@/components/smooth-tickets-scroll";
+import { DeleteTicketButton } from "@/components/delete-ticket-button";
 import { RealtimeRefresh } from "@/components/realtime-refresh";
 import { ClassificationBadge, ConfidenceBadge, ReviewBadge, StatusBadge, formatDate } from "@/components/badges";
 import { requireAdmin } from "@/lib/auth";
@@ -99,6 +100,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
             <AdminActions
               hasFailed={tickets.some((t) => t.classification_status === "failed")}
               hasPending={tickets.some((t) => t.classification_status === "pending")}
+              ticketCount={tickets.length}
             />
           </div>
         </div>
@@ -182,6 +184,7 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                 <th className="px-4 py-2 font-medium">Responsable</th>
                 <th className="px-4 py-2 font-medium">Estado</th>
                 <th className="px-4 py-2 font-medium">Confianza</th>
+                <th className="px-4 py-2 font-medium"><span className="sr-only">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
@@ -217,10 +220,13 @@ export default async function AdminPage({ searchParams }: { searchParams: Search
                       {needsReview(t) && <ReviewBadge />}
                     </span>
                   </td>
+                  <td className="px-4 py-2 text-right">
+                    <DeleteTicketButton ticketId={t.id} subject={t.subject} />
+                  </td>
                 </tr>
               ))}
               {filtered.length === 0 && (
-                <tr><td colSpan={7} className="px-4 py-10 text-center text-zinc-400">
+                <tr><td colSpan={8} className="px-4 py-10 text-center text-zinc-400">
                   {tickets.length === 0 ? "Aún no hay tickets. Pulsa «Importar correos»." : "Ningún ticket coincide con los filtros."}
                 </td></tr>
               )}

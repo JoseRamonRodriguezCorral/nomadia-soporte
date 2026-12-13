@@ -10,6 +10,8 @@ import {
   classifyPending,
   classifyTicket,
   createManualTicket,
+  deleteAllTickets,
+  deleteTicket,
   importEmails,
   type ClassifyRunResult,
 } from "@/lib/tickets/service";
@@ -119,6 +121,37 @@ export async function importEmailsAction(): Promise<ActionResult> {
     };
   } catch (e: unknown) {
     return { ok: false, error: e instanceof Error ? e.message : "Error al importar" };
+  }
+}
+
+/**
+ * Borrado masivo: solo admin (se comprueba en el servidor, no en el botón) y con una palabra de
+ * confirmación para que no se pueda disparar por accidente. El historial se borra en cascada.
+ */
+export async function deleteAllTicketsAction(confirmation: string): Promise<ActionResult> {
+  await requireAdmin();
+  if (confirmation.trim().toUpperCase() !== "BORRAR") return { ok: false, error: "Escribe BORRAR para confirmar" };
+  try {
+    const { deleted } = await deleteAllTickets();
+    refresh();
+    return { ok: true, message: `Borrados ${deleted} tickets. «Importar correos» los vuelve a cargar.` };
+  } catch (e: unknown) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error al borrar" };
+  }
+}
+
+/** Elimina un ticket concreto. Solo admin (se comprueba aquí, no en el botón); el id se valida como UUID. */
+export async function deleteTicketAction(ticketId: string): Promise<ActionResult> {
+  await requireAdmin();
+  const id = z.uuid().safeParse(ticketId);
+  if (!id.success) return { ok: false, error: "Identificador de ticket no válido" };
+  try {
+    const existed = await deleteTicket(id.data);
+    if (!existed) return { ok: false, error: "El ticket ya no existe" };
+    refresh();
+    return { ok: true, message: "Ticket eliminado" };
+  } catch (e: unknown) {
+    return { ok: false, error: e instanceof Error ? e.message : "Error al eliminar" };
   }
 }
 
