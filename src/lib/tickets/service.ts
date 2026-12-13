@@ -19,8 +19,12 @@ type RawEmail = {
   body: string;
 };
 
-/** Llamadas simultáneas al LLM: evita superar el tiempo máximo de una función. */
-const CLASSIFY_CONCURRENCY = 6;
+/**
+ * Llamadas simultáneas al LLM. Con el Gateway de pago no hay cupo de 5 peticiones/minuto, así que
+ * por defecto se lanzan los 50 correos a la vez (CLASSIFY_CONCURRENCY lo cambia sin tocar código).
+ * Si el proveedor devolviese 429, la cola sigue pausándose y reintentando (queue.ts).
+ */
+const CLASSIFY_CONCURRENCY = Math.max(1, Number(process.env.CLASSIFY_CONCURRENCY) || 50);
 
 async function loadCategories(): Promise<CategoryDef[]> {
   const db = createAdminClient();

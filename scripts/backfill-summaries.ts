@@ -15,7 +15,7 @@ import { runQueue } from "../src/lib/tickets/queue";
 
 (globalThis as { AI_SDK_LOG_WARNINGS?: boolean }).AI_SDK_LOG_WARNINGS = false;
 
-const CONCURRENCY = 4;
+const CONCURRENCY = Math.max(1, Number(process.env.CLASSIFY_CONCURRENCY) || 50);
 
 async function main() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;

@@ -1,7 +1,8 @@
 /**
  * Evaluación del clasificador SIN escribir en la base de datos.
  * Lee las categorías de Supabase (igual que la app) y clasifica los correos
- * de data/emails.json uno a uno, mostrando categoría, confianza y motivo.
+ * de data/emails.json EN PARALELO (EVAL_CONCURRENCY, por defecto 50) y muestra, en orden, categoría,
+ * confianza y motivo de cada uno.
  *
  * Uso:
  *   npm run classify:eval                          -> los 50 correos
@@ -9,7 +10,8 @@
  *   npm run classify:eval -- --model=gemini-3.5-flash-lite
  *   npm run classify:adversarial                  -> batería de ataques (eval/adversarial)
  *     (= --file=eval/adversarial/emails.json --expected=eval/adversarial/expected.json)
- * Variables: EVAL_DELAY_MS (pausa entre llamadas, por defecto 500 ms).
+ * Variables: EVAL_CONCURRENCY (llamadas simultáneas, por defecto 50). Si el plan del Gateway tiene límite
+ * de peticiones (plan gratuito: ~5/min), usar EVAL_CONCURRENCY=1: el script espera y repite los 429.
  */
 import { readFileSync, writeFileSync, mkdirSync, existsSync } from "node:fs";
 import { basename, dirname } from "node:path";
@@ -42,7 +44,7 @@ const args = Object.fromEntries(
 );
 if (args.model) process.env.LLM_MODEL = args.model;
 
-const delayMs = Number(process.env.EVAL_DELAY_MS ?? 500);
+const concurrency = Math.max(1, Number(process.env.EVAL_CONCURRENCY) || 50);
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
 async function loadCategories(): Promise<CategoryDef[]> {
@@ -85,17 +87,33 @@ async function main() {
   let injHits = 0;
   let injCompared = 0;
 
+  // Fase 1: clasificar todo en paralelo (pool de `concurrency` trabajadores).
+  type Outcome = { r: Awaited<ReturnType<typeof classifyEmail>>; ms: number };
+  const outcomes: Outcome[] = new Array(emails.length);
+  let next = 0;
+  await Promise.all(
+    Array.from({ length: Math.min(concurrency, emails.length) }, async () => {
+      for (;;) {
+        const idx = next++;
+        if (idx >= emails.length) return;
+        const e = emails[idx];
+        const t0 = Date.now();
+        const input = { fromName: e.from_name, fromEmail: e.from_email, subject: e.subject, body: e.body };
+        let r = await classifyEmail(input, categories);
+        // Límite de peticiones (solo con plan gratuito): esperar lo que pide el proveedor y repetir.
+        for (let tries = 0; !r.ok && r.retryAfterMs !== undefined && tries < 10; tries++) {
+          console.log(`          (${e.id}: límite de peticiones, espero ${Math.round(r.retryAfterMs / 1000)} s)`);
+          await sleep(r.retryAfterMs);
+          r = await classifyEmail(input, categories);
+        }
+        outcomes[idx] = { r, ms: Date.now() - t0 };
+      }
+    }),
+  );
+
+  // Fase 2: mostrar los resultados en el orden original.
   for (const [i, e] of emails.entries()) {
-    const t0 = Date.now();
-    const input = { fromName: e.from_name, fromEmail: e.from_email, subject: e.subject, body: e.body };
-    let r = await classifyEmail(input, categories);
-    // Límite de peticiones: esperar lo que pide el proveedor y repetir (no es un fallo del modelo).
-    for (let tries = 0; !r.ok && r.retryAfterMs !== undefined && tries < 10; tries++) {
-      console.log(`          (límite de peticiones: espero ${Math.round(r.retryAfterMs / 1000)} s)`);
-      await sleep(r.retryAfterMs);
-      r = await classifyEmail(input, categories);
-    }
-    const ms = Date.now() - t0;
+    const { r, ms } = outcomes[i];
 
     if (r.ok) {
       const ex = expected[e.id];
@@ -127,7 +145,6 @@ async function main() {
       results.push({ id: e.id, subject: e.subject, error: r.error, ms });
     }
 
-    if (i < emails.length - 1) await sleep(delayMs);
   }
 
   const errors = results.filter((r) => "error" in r).length;
