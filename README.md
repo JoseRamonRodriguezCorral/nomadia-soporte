@@ -57,7 +57,7 @@ No lo elegí a ojo, la historia fue esta:
 
 1. **Empecé con Gemini en su capa gratuita.** Clasificaba bien, pero Flash solo da 20 peticiones al día y los modelos
    Lite devolvían errores 503 por saturación. Para una demo que van a evaluar, eso no es fiable.
-2. **Me pasé a AI Gateway.** Con una sola clave se puede usar modelos de varios proveedores, y lo mejor: el respaldo puede ser de **otra empresa**. Si OpenAI se cae, responde Alibaba o Anthropic. Hice un script(`probe:models`) para saber qué modelos me dejaba usar y cuáles soportan salida estructurada de verdad (algunos solo la imitan, y esos los descarté).
+2. **Me pasé a AI Gateway.** Con una sola clave se puede usar modelos de varios proveedores, y lo mejor: el respaldo puede ser de **otra empresa**. Si OpenAI se cae, responde Alibaba o Anthropic. Hice un script (`probe:models`) para saber qué modelos me dejaba usar y cuáles soportan salida estructurada de verdad (algunos solo la imitan, y esos los descarté).
 3. **Primera elección: `gpt-5-mini`** (50/50 frente a mi referencia, 3,4 s de mediana) con Qwen de respaldo (49/50,15 s). Detalle en `eval/COMPARATIVA.md`. Funcionaba bien, pero poca fiabilidad por el inminente retiro.
 4. **OpenAI retiró `gpt-5-mini` el 11-12-2026** (aunque el Gateway siguió sirviéndolo unos días). En el plan gratuito no podía probar los sustitutos, así que puse 10 € de crédito en el AI Gateway y los medí con los mismos 50 correos y la misma batería adversarial. **Me quedé con `gpt-6-luna`:**
 
@@ -71,7 +71,7 @@ No lo elegí a ojo, la historia fue esta:
 | Proveedor | OpenAI | OpenAI | Anthropic | Alibaba |
 | Vigente | No (retirado) | **Sí** | **Sí** | Sí |
 
-Los fallos son en mails ambiguos donde ambas respuesta pueden ser válidas, además al usar plan de pago en vercel, ya no te ponen límite de peticiones, así que el rendimiento subio mucho, y donde antes se tardaba algo más de un minuto ahora era practicamente instantaneo.
+Los fallos son en mails ambiguos donde ambas respuestas pueden ser válidas, además al usar plan de pago en vercel, ya no te ponen límite de peticiones, así que el rendimiento subió mucho, y donde antes se tardaba algo más de un minuto ahora era prácticamente instantáneo.
 
 Los respaldos los elegí por ser de **otros proveedores** (si OpenAI falla, la app sigue funcionando) y por velocidad.
 Haiku 5.5 acierta 48/50 (sus dos fallos son MAIL-006 y MAIL-041, los dos ambiguos) y es casi tan rápido como Luna, así
@@ -164,10 +164,7 @@ Con eso:
 - **Mejorar el prompt con las correcciones reales del admin**
 
 ## Cómo he usado la IA
-
-<!-- TODO (José Ramón): revisa este apartado y ajústalo con tus propias palabras. -->
-
-He trabajado con **Claude y Claude Code** he trabajado en un proyecto en el que se compartía memoria entre ellos y cada uno era cosciente de lo que hacía cada agente. Por norma general uso un Cerebro Opus 5.5 que lanza agentes sonnet para programar, aun que se podría haber usado un cerebro sonnet si se quisiera ahorrar más y los resultado también hubiesen sido satisfactorios.
+He trabajado con **Claude y Claude Code** he trabajado en un proyecto en el que se compartía memoria entre ellos y cada uno era consciente de lo que hacía cada agente. Por norma general uso un Cerebro Opus 5.5 que lanza agentes sonnet para programar, aunque se podría haber usado un cerebro sonnet si se quisiera ahorrar más y los resultados también hubiesen sido satisfactorios.
 
 Al terminar le hice una auditoría con un agente opus que no conocía nada del proyecto para detectar vulnerabilidades y errores. 
 
